@@ -32,6 +32,7 @@ MCP 客户端 ── stdio ── 桥接器 ── MCP 管道 ──┐
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) 或更新版本（已包含 ASP.NET Core 10 运行时）。
 - 支持 REPL 接口的 [Serena](https://github.com/oraios/serena)（需支持 `--agent-interface repl`，提供 `initial_instructions` 与 `serena_repl`）。
 - Serena Pool 在工作进程启动时读取 `serena_repl` 声明的必填会话参数。Serena 2.0.0 使用 `session_id`，Serena 2.1.0 使用 `session`。MCP 客户端通过 `instance_id` 传递 Pool 的领用 ID。
+- Serena 工作进程必须支持 MCP `2026-07-28`。实例池最多等待两分钟接收 `server/discover` 响应。发现超时或工作进程要求旧版 `initialize` 握手时，实例池直接报错。
 - 注册或导出 MCP 配置需要安装 `serena`（Windows 上为 `serena.exe`）。`setup` 会搜索 `PATH` 和用户安装目录，也可通过 `Pool__Executable` 显式指定可执行文件或所在目录。
 
 ## 安装与快速配置

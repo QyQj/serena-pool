@@ -97,7 +97,12 @@ internal sealed partial class SerenaProcess(
             server.Exited += (_, _) => Terminate();
             server.EnableRaisingEvents = true;
             var transport = new StreamClientTransport(input, launcher.StandardOutput.BaseStream);
-            client = await McpClient.CreateAsync(transport, cancellationToken: token);
+            client = await McpClient.CreateAsync(transport, new()
+            {
+                ProtocolVersion = "2026-07-28",
+                InitializationTimeout = TimeSpan.FromMinutes(2),
+                DiscoverProbeTimeout = Timeout.InfiniteTimeSpan
+            }, cancellationToken: token);
             var tools = await client.ListToolsAsync(cancellationToken: token);
             var repl = tools.FirstOrDefault(t => t.Name == "serena_repl");
             if (repl is null || !tools.Any(t => t.Name == "initial_instructions"))

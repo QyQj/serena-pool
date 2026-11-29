@@ -32,6 +32,7 @@ Browser ── HTTP ── Dashboard ── Admin pipe ──┘
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or newer (includes the ASP.NET Core 10 runtime).
 - [Serena](https://github.com/oraios/serena) with REPL interface support (`--agent-interface repl`, exposing `initial_instructions` and `serena_repl`).
 - Serena Pool reads the required session parameter from the `serena_repl` schema at worker startup. Serena 2.0.0 declares `session_id` and Serena 2.1.0 declares `session`. MCP clients pass the Pool lease as `instance_id`.
+- Serena workers must support MCP `2026-07-28`. The pool waits up to two minutes for `server/discover` and reports an error if discovery times out or the worker requires the legacy `initialize` handshake.
 - Install `serena` (`serena.exe` on Windows) to register or export MCP configuration. `setup` checks `PATH` and user installation directories, or accepts `Pool__Executable` as an explicit executable path or containing directory.
 
 ## Installation & Quick Setup
