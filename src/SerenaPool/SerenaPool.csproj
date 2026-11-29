@@ -11,7 +11,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>serena-pool</ToolCommandName>
     <PackageId>SerenaPool</PackageId>
-    <VersionPrefix>0.3.0</VersionPrefix>
+    <VersionPrefix>0.3.1</VersionPrefix>
     <Version Condition="'$(PackageVersion)' != ''">$(PackageVersion)</Version>
     <PackageType>DotnetTool;McpServer</PackageType>
     <Authors>Ejy Chien</Authors>
@@ -26,7 +26,7 @@
     <RepositoryType>git</RepositoryType>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <DebugType>embedded</DebugType>
-    <PackageReleaseNotes>Setup can install the skill, register the MCP server, or export stdio MCP JSON for gateways such as Moor.</PackageReleaseNotes>
+    <PackageReleaseNotes>Serena worker discovery uses MCP 2026-07-28 with a two-minute initialization timeout. Legacy handshakes are no longer attempted.</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

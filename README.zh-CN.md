@@ -61,13 +61,13 @@ serena-pool setup codex
 
 ### 升级
 
-从旧版本升级时，用 `0.3.0` 为已配置的客户端重新执行 `setup`。以 Codex 为例：
+从旧版本升级时，用 `0.3.1` 为已配置的客户端重新执行 `setup`。以 Codex 为例：
 
 ```sh
-dotnet tool exec SerenaPool@0.3.0 -- setup codex
+dotnet tool exec SerenaPool@0.3.1 -- setup codex
 ```
 
-已安装的客户端如果共用同一份 skill，请在同一条命令里一起更新，例如 `setup codex cursor`。习惯使用全局命令时，先运行 `dotnet tool update --global SerenaPool --version 0.3.0`，再执行 `serena-pool setup codex`。
+已安装的客户端如果共用同一份 skill，请在同一条命令里一起更新，例如 `setup codex cursor`。习惯使用全局命令时，先运行 `dotnet tool update --global SerenaPool --version 0.3.1`，再执行 `serena-pool setup codex`。
 
 释放正在使用的领用并关闭连接旧共享池的客户端。等旧后台进程退出后，再开启新会话。仅升级全局工具不会修改客户端里固定的版本。
 
@@ -222,7 +222,7 @@ dotnet build SerenaPool.slnx -c Release
 dotnet pack src/SerenaPool -c Release
 
 # 验证本地打包产物
-dotnet tool exec SerenaPool@0.3.0 --source src/SerenaPool/bin/Release -- --help
+dotnet tool exec SerenaPool@0.3.1 --source src/SerenaPool/bin/Release -- --help
 
 # 使用真实 Serena 与临时目录运行端到端冒烟测试
 dotnet run --project tests/SerenaPool.Smoke -c Release -- "<可写临时目录的绝对路径>"
