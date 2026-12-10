@@ -466,7 +466,8 @@ static async Task CheckColdStdio(string binary, string sandbox, string project, 
 
                     address = {{dashboardUrl}}
                     if address is not None:
-                        deadline = monotonic() + 12
+                        # Python's server bind can wait on hostname resolution on macOS CI (actions/runner-images#14409).
+                        deadline = monotonic() + 60
                         while True:
                             try:
                                 with urlopen(address, timeout=1) as response:
