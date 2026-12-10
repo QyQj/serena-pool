@@ -459,13 +459,29 @@ static async Task CheckColdStdio(string binary, string sandbox, string project, 
             var result = await first.CallToolAsync("call", new Dictionary<string, object?>
             {
                 ["instance_id"] = id,
-                ["code"] = dashboardUrl
+                ["code"] = $$"""
+                    from time import monotonic, sleep
+                    from urllib.error import URLError
+                    from urllib.request import urlopen
+
+                    address = {{dashboardUrl}}
+                    if address is not None:
+                        deadline = monotonic() + 12
+                        while True:
+                            try:
+                                with urlopen(address, timeout=1) as response:
+                                    assert 200 <= response.status < 300
+                                break
+                            except (TimeoutError, URLError):
+                                if monotonic() >= deadline:
+                                    raise
+                                sleep(0.1)
+                    address
+                    """
             }, cancellationToken: ct);
             var address = result.Content.OfType<TextContentBlock>().Single().Text;
             Check(result.IsError != true && Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.IsLoopback,
-                "the CLI enables the Serena dashboard even when the environment setting is false: " + address);
-            using var response = await http.GetAsync(address, ct);
-            Check(response.IsSuccessStatusCode, "Serena worker dashboard serves its own page");
+                "the CLI starts a working Serena dashboard even when the environment setting is false: " + address);
         }
 
         var request = new Dictionary<string, object?> { ["instance_id"] = id, ["code"] = "import time\ntime.sleep(6)\n'finished'" };
