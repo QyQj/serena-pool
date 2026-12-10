@@ -547,7 +547,7 @@ static async Task CheckSupervised(string binary, string sandbox, bool dashboard,
     var port = ReservePort();
     var url = $"http://127.0.0.1:{port}";
     var instance = Guid.NewGuid().ToString("N");
-    var pipeName = $"SerenaPool-smoke-{instance}";
+    var pipeName = $"sp-{instance}";
     using var pipe = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
         PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
     var start = SupervisedStart(binary, sandbox, url, "--supervised");
