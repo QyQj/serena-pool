@@ -12,6 +12,7 @@ internal static partial class WindowsDashboardTray
     private const ushort LeftButtonUp = 0x0202;
     private const ushort NinKeySelect = 0x0401;
     private const uint NimAdd = 0;
+    private const uint NimModify = 1;
     private const uint NimDelete = 2;
     private const uint NimSetVersion = 4;
     private const int SmallIconWidth = 49; // SM_CXSMICON
@@ -37,18 +38,19 @@ internal static partial class WindowsDashboardTray
         if (stopping.IsCancellationRequested)
             return;
 
-        // The window and its subclass belong to this message-loop thread.
+        var taskbarCreated = RegisterWindowMessage("TaskbarCreated");
+        if (taskbarCreated == 0)
+            throw new Win32Exception(Marshal.GetLastPInvokeError());
+
+        // Explorer broadcasts TaskbarCreated to top-level windows when it recreates the taskbar.
         var window = CreateWindowEx(0, "STATIC", "Serena Pool", 0, 0, 0, 0, 0, 0, 0, 0, 0);
         if (window == 0)
             throw new Win32Exception(Marshal.GetLastPInvokeError());
 
-        var context = GCHandle.Alloc((address, log));
+        GCHandle context = default;
         nint icon = 0;
         try
         {
-            if (SetWindowSubclass(window, &OnMessage, 1, (nuint)GCHandle.ToIntPtr(context)) == 0)
-                throw new Win32Exception(LocalText("TrayCallbackFailed"));
-
             icon = LoadProjectIcon();
             var data = new NotifyIconData
             {
@@ -56,13 +58,13 @@ internal static partial class WindowsDashboardTray
                 Callback = TrayMessage, Icon = icon, Version = 4
             };
             $"Serena Pool · {address.Authority}".AsSpan().CopyTo(new Span<char>(data.Tip, 127));
-            if (ShellNotifyIcon(NimAdd, ref data) == 0)
-                throw new Win32Exception(LocalText("TrayIconRejected"));
+            context = GCHandle.Alloc((address, log, taskbarCreated, data));
+            if (SetWindowSubclass(window, &OnMessage, 1, (nuint)GCHandle.ToIntPtr(context)) == 0)
+                throw new Win32Exception(LocalText("TrayCallbackFailed"));
+
             try
             {
-                if (ShellNotifyIcon(NimSetVersion, ref data) == 0)
-                    throw new Win32Exception(LocalText("TrayVersionFailed"));
-
+                RegisterIcon(data, log);
                 using var registration = stopping.Register(() => PostMessage(window, StopMessage, 0, 0));
                 int status;
                 while ((status = GetMessage(out var message, 0, 0, 0)) > 0)
@@ -77,7 +79,18 @@ internal static partial class WindowsDashboardTray
             if (icon != 0)
                 DestroyIcon(icon);
             DestroyWindow(window);
-            context.Free();
+            if (context.IsAllocated) context.Free();
+        }
+    }
+
+    private static void RegisterIcon(NotifyIconData data, ILogger log)
+    {
+        if (ShellNotifyIcon(NimAdd, ref data) == 0 && ShellNotifyIcon(NimModify, ref data) == 0)
+            log.LogWarning("{Message}", LocalText("TrayStartupFailed", LocalText("TrayIconRejected")));
+        else if (ShellNotifyIcon(NimSetVersion, ref data) == 0)
+        {
+            ShellNotifyIcon(NimDelete, ref data);
+            log.LogWarning("{Message}", LocalText("TrayStartupFailed", LocalText("TrayVersionFailed")));
         }
     }
 
@@ -103,9 +116,15 @@ internal static partial class WindowsDashboardTray
             PostQuitMessage(0);
             return 0;
         }
+        var (address, log, taskbarCreated, icon) =
+            ((Uri, ILogger, uint, NotifyIconData))GCHandle.FromIntPtr((nint)data).Target!;
+        if (message == taskbarCreated)
+        {
+            RegisterIcon(icon, log);
+            return 0;
+        }
         if (message == TrayMessage && (ushort)lParam is LeftButtonUp or NinKeySelect)
         {
-            var (address, log) = ((Uri, ILogger))GCHandle.FromIntPtr((nint)data).Target!;
             WebDashboard.OpenBrowser(address, log);
             return 0;
         }
@@ -146,6 +165,9 @@ internal static partial class WindowsDashboardTray
 
     [LibraryImport("shell32.dll", EntryPoint = "Shell_NotifyIconW")]
     private static partial int ShellNotifyIcon(uint message, ref NotifyIconData data);
+
+    [LibraryImport("user32.dll", EntryPoint = "RegisterWindowMessageW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    private static partial uint RegisterWindowMessage(string name);
 
     [LibraryImport("user32.dll", EntryPoint = "CreateWindowExW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     private static partial nint CreateWindowEx(uint exStyle, string className, string name, uint style, int x, int y,

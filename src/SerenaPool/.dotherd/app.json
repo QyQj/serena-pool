@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "displayName": "Serena Pool",
+  "command": "serena-pool",
+  "args": ["--supervised"],
+  "readiness": "notify",
+  "tray": {
+    "default": "separate",
+    "icon": "icon.png",
+    "actions": [{ "id": "open", "label": "Open dashboard" }],
+    "onActivate": "open"
+  },
+  "kind": "mcp",
+  "mcp": {
+    "namespace": "serena_pool",
+    "transport": "stdio",
+    "args": ["mcp", "--connect-only"]
+  }
+}

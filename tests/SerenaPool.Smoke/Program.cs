@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Pipes;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json.Nodes;
@@ -23,6 +24,7 @@ start.Environment["SERENA_HOME"] = Path.Combine(sandbox, "serena-home");
 start.Environment["Pool__IdleTimeout"] = "00:00:04";
 start.Environment["Pool__WebDashboard"] = "true";
 start.Environment["Pool__WebDashboardOpenOnLaunch"] = "false";
+start.Environment.Remove("Pool__SerenaWebDashboard");
 using var host = new Process { StartInfo = start };
 bool hostStarted = false;
 Process? web = null;
@@ -89,10 +91,10 @@ try
     await using var client = await Connect();
     await using var pipeClient = await Connect();
     var tools = await client.ListToolsAsync(cancellationToken: ct);
-    Check(tools.Select(t => t.Name).Order().SequenceEqual(new[] { "acquire", "call", "list", "release" }), "MCP tools");
+    Check(tools.Select(t => t.Name).Order().SequenceEqual(new[] { "acquire", "call", "list" }), "MCP tools");
     Check(tools.Single(t => t.Name == "acquire").ProtocolTool.Description?.Contains("领用") == true,
         "MCP descriptions follow the pool language");
-    string[] titles = ["SerenaPool Acquire", "SerenaPool Call", "SerenaPool List", "SerenaPool Release"];
+    string[] titles = ["SerenaPool Acquire", "SerenaPool Call", "SerenaPool List"];
     Check(tools.Select(t => t.ProtocolTool.Title).Order().SequenceEqual(titles), "stdio tool titles");
 
     async Task<CallToolResult> Tool(string name, params (string, object?)[] arguments) =>
@@ -102,7 +104,11 @@ try
     {
         var result = await Tool("acquire", ("workdir", dir));
         Check(result.IsError != true, Text(result));
-        return JsonNode.Parse(Text(result))!["instance_id"]!.GetValue<string>();
+        var acquisition = JsonNode.Parse(Text(result))!;
+        var instructions = (string?)acquisition["instructions"];
+        Check(!string.IsNullOrWhiteSpace(instructions) && !instructions.Contains("<session>"),
+            "acquire returns Serena instructions with the backend session tag removed");
+        return acquisition["instance_id"]!.GetValue<string>();
     }
     Task<CallToolResult> Call(string id, string code) => Tool("call", ("instance_id", id), ("code", code));
     async Task<JsonArray> Snapshot() => JsonNode.Parse(await dashboard.GetStringAsync("/api/workers", ct))!.AsArray();
@@ -117,10 +123,14 @@ try
     }
 
     var ids = await Task.WhenAll(Acquire(primary), Acquire(primary), Acquire(secondary));
+    const string dashboardUrl = "s.get_enabled_methods()[0].get_implementation_().__self__._agent.get_dashboard_url()";
+    Check(Text(await Call(ids[0], $"str({dashboardUrl} is None)")) == "True", "Serena dashboard is off by default");
     var third = ids[2];
     var all = await Snapshot();
     Check(all.Count == 2 && all.Select(w => (int)w!["pid"]!).Distinct().Count() == 2, "one process per worktree");
     var main = all.Single(w => w!["leases"]!.AsArray().Count == 2)!;
+    using var busyRecycle = await dashboard.DeleteAsync("/api/workers/" + (long)main["number"]!, ct);
+    Check(busyRecycle.StatusCode == HttpStatusCode.Conflict, "dashboard cannot recycle a worker with active leases");
     primary = (string)main["workdir"]!;
     secondary = (string)all.Single(w => w != main)!["workdir"]!;
     Check(main["leases"]!.AsArray().Count == 2 && !Text(await Tool("list")).Contains(ids[0]), "shared process, private handles");
@@ -130,12 +140,8 @@ try
     Check(Text(await Call(ids[1], "'independent' if 'marker' not in globals() else 'contaminated'")).Contains("independent"), "independent namespace");
     // Serena's default registry evicts the oldest of 100 sessions, including live leases.
     for (var i = 0; i < 100; i++)
-    {
-        var shortLease = await Acquire(primary);
-        var releasedShort = await Tool("release", ("instance_id", shortLease));
-        Check(releasedShort.IsError != true && bool.Parse(Text(releasedShort)), "release short lease");
-    }
-    Check(Text(await Call(ids[0], "marker")) == "731", "long lease retains its namespace across 100 short leases");
+        await Acquire(primary);
+    Check(Text(await Call(ids[0], "marker")) == "731", "long lease retains its namespace across 100 additional leases");
     var duringRestart = Call(ids[0], "import time\ntime.sleep(2)\nmarker");
     await WaitUntil(async () => (await Snapshot()).Any(w => (bool)w!["running"]!));
     web.Kill();
@@ -161,13 +167,45 @@ try
         "instrumented calls retain the original MCP response");
     var pythonError = await Call(ids[1], "s.vars()\nraise ValueError('dashboard-private-error')");
     Check(Text(pythonError).StartsWith("ValueError: dashboard-private-error"), "REPL error keeps its original output");
+    async Task<JsonNode> ReadCallResponse(JsonNode entry)
+    {
+        using var response = await dashboard.GetAsync("/api/calls/" + (string?)entry["responseId"], ct);
+        response.EnsureSuccessStatusCode();
+        Check(response.Headers.CacheControl?.NoStore == true, "call responses are not cached");
+        return JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!;
+    }
+
     var historyJson = await dashboard.GetStringAsync("/api/calls", ct);
-    var history = JsonNode.Parse(historyJson)!["calls"]!.AsArray();
+    var historyDocument = JsonNode.Parse(historyJson)!;
+    var history = historyDocument["calls"]!.AsArray();
     Check((string?)history[0]!["status"] == "failed" && (int?)history[0]!["tools"]?["s.vars"] == 1 &&
         (string?)history[1]!["status"] == "succeeded" && (int?)history[1]!["tools"]?["s.info"] == 2 &&
         history[1]!["tools"]?["fs.read_file"] is null && (string?)history[1]!["workdir"] == primary,
         "history counts actual REPL invocations including those in failed calls");
-    Check(!historyJson.Contains("dashboard-private-") && !historyJson.Contains(ids[0]), "history contains only call metadata");
+    Check(!historyJson.Contains("dashboard-private-") && !historyJson.Contains(ids[0]), "history lists call metadata only");
+    var errorResponse = await ReadCallResponse(history[0]!);
+    var successResponse = await ReadCallResponse(history[1]!);
+    Check((string?)errorResponse["text"] == Text(pythonError) && (bool?)errorResponse["truncated"] == false &&
+        (string?)successResponse["text"] == Text(observedCall) && (bool?)successResponse["truncated"] == false,
+        "details contain the original error and success text without internal telemetry");
+
+    var longResult = await Call(ids[0], "'a' * 16383 + chr(0x1F642) + 'tail'");
+    Check(Text(longResult) == new string('a', 16383) + "🙂tail", "the client still receives the full result");
+    var afterLongCall = JsonNode.Parse(await dashboard.GetStringAsync("/api/calls", ct))!;
+    var longCall = afterLongCall["calls"]![0]!;
+    var longResponse = await ReadCallResponse(longCall);
+    Check((bool?)longResponse["truncated"] == true && (string?)longResponse["text"] == new string('a', 16383),
+        "the UTF-8 byte limit does not split a Unicode character");
+    Check((int?)longCall["replCalls"] == 1 && longCall["tools"] is JsonObject { Count: 0 } &&
+        (int?)afterLongCall["replCalls"] == (int?)historyDocument["replCalls"] + 1, "plain Python counts as one REPL call");
+
+    using var crossOriginResponse = new HttpRequestMessage(HttpMethod.Get, "/api/calls/" + (string?)longCall["responseId"]);
+    crossOriginResponse.Headers.Add("Origin", "https://example.com");
+    using var blockedResponse = await dashboard.SendAsync(crossOriginResponse, ct);
+    Check(blockedResponse.StatusCode == HttpStatusCode.Forbidden, "cross-origin requests cannot read call responses");
+    using var missingResponse = await dashboard.GetAsync("/api/calls/" + Guid.Empty, ct);
+    Check(missingResponse.StatusCode == HttpStatusCode.NotFound, "unknown call response IDs return 404");
+
     const string symbol = "s.lsp.find_symbol('Marker', relative_path='sample.py', include_body=True)";
     var symbols = await Task.WhenAll(Call(ids[0], symbol), Call(third, symbol));
     for (var i = 0; i < symbols.Length; i++)
@@ -180,29 +218,30 @@ try
         "facade calls are observed in both worktrees");
     Console.WriteLine("Passed: MCP access, process reuse, private sessions, both worktree symbol lookups.");
 
-    var running = Call(ids[0], "import time\ntime.sleep(2)\n'finished'");
-    await WaitUntil(async () => (await Snapshot()).Any(w => (bool)w!["running"]!));
-    var queued = Call(ids[0], "'should not execute'");
-    await WaitUntil(async () => (await Snapshot()).Any(w => (int)w!["queued"]! == 1));
-    await Tool("release", ("instance_id", ids[0]));
-    Check((await queued).IsError == true && Text(await running).Contains("finished"), "release drains only running work");
-    var canceledHistory = JsonNode.Parse(await dashboard.GetStringAsync("/api/calls", ct))!["calls"]!.AsArray();
-    Check(canceledHistory.Take(2).Any(entry => (string?)entry!["status"] == "canceled" && entry["tools"] is null),
-        "canceled queued calls have no tool trace");
-    Check((await Call(ids[0], "1")).IsError == true, "revoked handle rejected");
-    await Tool("release", ("instance_id", ids[1]));
-    var warm = await Acquire(primary);
-    Check((await Snapshot()).Any(w => (int)w!["pid"]! == (int)main["pid"]!), "warm worker retained");
-    var leaseNumber = (long)(await Snapshot()).Single(w => (string?)w!["workdir"] == primary)!["leases"]![0]!["number"]!;
-    var releasePath = "/api/leases/" + leaseNumber;
+    var dashboardLease = await Acquire(primary);
+    var leases = (await Snapshot()).Single(w => (string?)w!["workdir"] == primary)!["leases"]!.AsArray();
+    var releasePath = "/api/leases/" + leases.Max(lease => (long)lease!["number"]!);
     using var foreignRelease = new HttpRequestMessage(HttpMethod.Delete, releasePath);
     foreignRelease.Headers.Add("Origin", "http://example.org");
     using var blockedRelease = await dashboard.SendAsync(foreignRelease, ct);
     Check(blockedRelease.StatusCode == HttpStatusCode.Forbidden, "foreign origin cannot release leases");
+
+    var running = Call(dashboardLease, "import time\ntime.sleep(2)\n'finished'");
+    await WaitUntil(async () => (await Snapshot()).Any(w => (string?)w!["workdir"] == primary && (bool)w["running"]!));
+    var queued = Call(dashboardLease, "'should not execute'");
+    await WaitUntil(async () => (await Snapshot()).Any(w => (string?)w!["workdir"] == primary && (int)w["queued"]! == 1));
     using var released = await dashboard.DeleteAsync(releasePath, ct);
-    Check(released.IsSuccessStatusCode && (await Call(warm, "1")).IsError == true, "dashboard release without a token");
-    await WaitUntil(async () => (await Snapshot()).Count == 1);
-    Console.WriteLine("Passed: queued cancellation, in-flight completion, warm reuse, admin release, timed recycling.");
+    var canceledCall = await queued.WaitAsync(TimeSpan.FromSeconds(10), ct);
+    Check(released.StatusCode == HttpStatusCode.NoContent && canceledCall.IsError == true && Text(await running) == "finished",
+        "dashboard release cancels queued work and lets a running call complete");
+    var canceledHistory = JsonNode.Parse(await dashboard.GetStringAsync("/api/calls", ct))!["calls"]!.AsArray();
+    var canceled = canceledHistory.Take(2).Single(entry => (string?)entry!["status"] == "canceled")!;
+    var canceledMessage = (string?)(await ReadCallResponse(canceled))["text"];
+    Check(canceled["tools"] is null && (int?)canceled["replCalls"] == 0 &&
+        canceledMessage is { Length: > 0 } && Text(canceledCall).EndsWith(canceledMessage, StringComparison.Ordinal),
+        "dashboard release records the queued call error without counting a REPL call");
+    Check((await Call(dashboardLease, "1")).IsError == true && Text(await Call(ids[0], "marker")) == "731",
+        "dashboard release invalidates only the selected lease");
 
     var doomed = await Acquire(primary);
     var interrupted = Call(doomed, "import time\ntime.sleep(30)\n'finished'");
@@ -213,11 +252,14 @@ try
     var unknown = await interrupted.WaitAsync(TimeSpan.FromSeconds(10), ct);
     Check(unknown.IsError == true && Text(unknown).Contains("执行结果未知"), "backend loss reports unknown outcome: " + Text(unknown));
     var failedHistory = JsonNode.Parse(await dashboard.GetStringAsync("/api/calls", ct))!["calls"]!.AsArray();
-    Check((string?)failedHistory[0]!["status"] == "unknown", "worker loss is recorded with an unknown outcome");
+    var unknownMessage = (string?)(await ReadCallResponse(failedHistory[0]!))["text"];
+    Check((string?)failedHistory[0]!["status"] == "unknown" && (int?)failedHistory[0]!["replCalls"] == 1 &&
+        unknownMessage is { Length: > 0 } && Text(unknown).EndsWith(unknownMessage, StringComparison.Ordinal),
+        "worker loss records the returned message and the attempted REPL call");
     Check((await Call(doomed, "1")).IsError == true && Text(await Call(third, "17")).Contains("17"), "failed worker isolated");
     using var recycled = await dashboard.DeleteAsync("/api/workers/" + (long)worker["number"]!, ct);
-    Check(recycled.StatusCode == HttpStatusCode.NoContent && (await Snapshot()).Count == 1, "dashboard recycling without a token");
-    Console.WriteLine("Passed: worker death invalidated its leases and preserved the other worktree.");
+    Check(recycled.StatusCode == HttpStatusCode.NoContent && (await Snapshot()).Count == 1, "dashboard can recycle a failed worker");
+    Console.WriteLine("Passed: dashboard releases leases and recycles workers, with worktree isolation.");
 
     var backendPid = (int)(await Snapshot()).Single(w => (string?)w!["workdir"] == secondary)!["pid"]!;
     using var backend = Process.GetProcessById(backendPid);
@@ -237,7 +279,9 @@ try
     Check(offline.StatusCode == HttpStatusCode.ServiceUnavailable && !web.HasExited, "standalone dashboard reports an unavailable core");
     web.Kill();
     await web.WaitForExitAsync(ct);
-    await CheckColdStdio(binary, sandbox, primary, ct);
+    await CheckColdStdio(binary, sandbox, primary, dashboardUrl, ct);
+    await CheckSupervised(binary, sandbox, dashboard: true, ct);
+    await CheckSupervised(binary, sandbox, dashboard: false, ct);
 }
 finally
 {
@@ -293,7 +337,7 @@ static async Task CheckCodexSetup(string binary, string sandbox, CancellationTok
     await File.WriteAllTextAsync(config, $$"""
         [mcp_servers.serena-pool]
         command = {{JsonValue.Create(binary)!.ToJsonString()}}
-        args = ["stdio", "--urls", "http://127.0.0.1:30741"]
+        args = ["stdio", "--urls", "http://127.0.0.1:30741", "--serena-web-dashboard", "true"]
         env = { Pool__WebDashboard = "false", OTHER = "private-setting" } # dashboard setting
         """.ReplaceLineEndings("\r\n") + "\r\n", ct);
 
@@ -343,6 +387,7 @@ static async Task CheckCodexSetup(string binary, string sandbox, CancellationTok
         summary.Contains("Pool__Executable") && !summary.Contains("private-setting"), "setup shows only its managed configuration");
     var updated = await File.ReadAllTextAsync(config, ct);
     Check(updated.Contains("SerenaPool@") && updated.Contains("30741") && updated.Contains("Pool__Executable") &&
+        updated.Contains("--serena-web-dashboard") &&
         updated.Contains("Pool__WebDashboard = \"false\"") && updated.Contains("# dashboard setting"),
         "setup preserves inline Codex configuration");
 
@@ -373,17 +418,22 @@ static async Task CheckCodexSetup(string binary, string sandbox, CancellationTok
         "skill-only setup installs the shared skill without reading or creating MCP configs or running Serena");
 }
 
-static async Task CheckColdStdio(string binary, string sandbox, string project, CancellationToken ct)
+static async Task CheckColdStdio(string binary, string sandbox, string project, string dashboardUrl, CancellationToken ct)
 {
     var port = ReservePort();
     var url = $"http://127.0.0.1:{port}";
+    var serenaHome = Directory.CreateDirectory(Path.Combine(sandbox, "serena-dashboard-home")).FullName;
+    await File.WriteAllTextAsync(Path.Combine(serenaHome, "serena_config.yml"), "web_dashboard_interface: browser\r\nprojects: []\r\n", ct);
     Task<McpClient> Connect(bool dashboard) => McpClient.CreateAsync(new StdioClientTransport(new()
     {
-        Command = binary, WorkingDirectory = sandbox, Arguments = ["mcp", "--urls", url],
+        Command = binary, WorkingDirectory = sandbox,
+        Arguments = dashboard ? ["mcp", "--urls", url, "--serena-web-dashboard", "true"] : ["mcp", "--urls", url],
         EnvironmentVariables = new Dictionary<string, string?>
         {
-            ["SERENA_HOME"] = Path.Combine(sandbox, "serena-home"),
+            ["SERENA_HOME"] = serenaHome,
+            ["Pool__SerenaWebDashboard"] = "false",
             ["Pool__IdleTimeout"] = "00:00:01",
+            ["Pool__LeaseTimeout"] = "00:00:05",
             ["Pool__WebDashboard"] = dashboard.ToString(),
             ["Pool__WebDashboardOpenOnLaunch"] = "false"
         }
@@ -397,14 +447,39 @@ static async Task CheckColdStdio(string binary, string sandbox, string project, 
         await using (var first = clients[0])
         {
             await WaitForDashboard(http, ct);
+            using var conflictingCore = Process.Start(SupervisedStart(binary, sandbox, url, "--supervised"))!;
+            await conflictingCore.WaitForExitAsync(ct);
+            Check(conflictingCore.ExitCode != 0 && (await conflictingCore.StandardError.ReadToEndAsync(ct)).Contains("migrate a standalone core"),
+                "supervision protects an existing standalone core and explains migration");
+            await CheckConnectOnlyUnavailable(binary, sandbox, url, ct);
             var acquired = await first.CallToolAsync("acquire", new Dictionary<string, object?> { ["workdir"] = project }, cancellationToken: ct);
             var text = acquired.Content.OfType<TextContentBlock>().Single().Text;
             Check(acquired.IsError != true, text);
             id = (string)JsonNode.Parse(text)!["instance_id"]!;
+            var result = await first.CallToolAsync("call", new Dictionary<string, object?>
+            {
+                ["instance_id"] = id,
+                ["code"] = dashboardUrl
+            }, cancellationToken: ct);
+            var address = result.Content.OfType<TextContentBlock>().Single().Text;
+            Check(result.IsError != true && Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.IsLoopback,
+                "the CLI enables the Serena dashboard even when the environment setting is false: " + address);
+            using var response = await http.GetAsync(address, ct);
+            Check(response.IsSuccessStatusCode, "Serena worker dashboard serves its own page");
         }
 
-        var released = await second.CallToolAsync("release", new Dictionary<string, object?> { ["instance_id"] = id }, cancellationToken: ct);
-        Check(released.IsError != true && bool.Parse(released.Content.OfType<TextContentBlock>().Single().Text), "independent stdio bridge lifetimes");
+        var request = new Dictionary<string, object?> { ["instance_id"] = id, ["code"] = "import time\ntime.sleep(6)\n'finished'" };
+        var call = await second.CallToolAsync("call", request, cancellationToken: ct);
+        Check(call.IsError != true && call.Content.OfType<TextContentBlock>().Single().Text == "finished",
+            "a lease survives disconnect and stays valid during a call longer than the inactivity timeout");
+
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        idle.CancelAfter(TimeSpan.FromSeconds(15));
+        while (JsonNode.Parse(await http.GetStringAsync("/api/workers", idle.Token)) is not JsonArray { Count: 0 })
+            await Task.Delay(100, idle.Token);
+        request["code"] = "1";
+        var expired = await second.CallToolAsync("call", request, cancellationToken: ct);
+        Check(expired.IsError == true, "idle lease and worker are recycled while a stdio client is connected");
     }
 
     using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -416,15 +491,100 @@ static async Task CheckColdStdio(string binary, string sandbox, string project, 
         catch (SocketException ex) when (ex.SocketErrorCode == SocketError.ConnectionRefused) { break; }
         await Task.Delay(200, wait.Token);
     }
-    Console.WriteLine("Passed: concurrent cold stdio startup shares one core and the automatic dashboard follows core shutdown.");
+    Console.WriteLine("Passed: shared stdio startup, idle lease expiry and worker recycling, and dashboard shutdown.");
 
     port = ReservePort();
     url = $"http://127.0.0.1:{port}";
     await using var disabled = await Connect(false);
-    Check((await disabled.ListToolsAsync(cancellationToken: ct)).Count == 4, "stdio works with dashboard disabled");
+    Check((await disabled.ListToolsAsync(cancellationToken: ct)).Count == 3, "stdio works with dashboard disabled");
     using var reservation = new TcpListener(IPAddress.Loopback, port);
     reservation.Start();
     Console.WriteLine("Passed: stdio-only core leaves the TCP port free.");
+}
+
+static ProcessStartInfo SupervisedStart(string binary, string sandbox, string url, params string[] arguments)
+{
+    var start = new ProcessStartInfo(binary)
+    {
+        WorkingDirectory = sandbox, UseShellExecute = false, CreateNoWindow = true,
+        RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
+    };
+    foreach (var argument in arguments) start.ArgumentList.Add(argument);
+    start.Environment["urls"] = url;
+    start.Environment["SERENA_POOL_LANGUAGE"] = "en";
+    start.Environment["Pool__WebDashboardOpenOnLaunch"] = "false";
+    return start;
+}
+
+static async Task CheckConnectOnlyUnavailable(string binary, string sandbox, string url, CancellationToken ct)
+{
+    using var bridge = Process.Start(SupervisedStart(binary, sandbox, url, "mcp", "--connect-only"))!;
+    await bridge.WaitForExitAsync(ct);
+    Check(bridge.ExitCode != 0 && (await bridge.StandardOutput.ReadToEndAsync(ct)).Length == 0 &&
+        (await bridge.StandardError.ReadToEndAsync(ct)).Contains("Start SerenaPool in DotHerd"),
+        "connect-only exits with a stderr diagnostic while the managed core is unavailable");
+}
+
+static async Task CheckSupervised(string binary, string sandbox, bool dashboard, CancellationToken ct)
+{
+    var port = ReservePort();
+    var url = $"http://127.0.0.1:{port}";
+    var instance = Guid.NewGuid().ToString("N");
+    var pipeName = $"SerenaPool-smoke-{instance}";
+    using var pipe = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
+        PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+    var start = SupervisedStart(binary, sandbox, url, "--supervised");
+    start.Environment["DOTHERD_CONTROL_PIPE"] = pipeName;
+    start.Environment["DOTHERD_CONTROL_TOKEN"] = "test-token";
+    start.Environment["DOTHERD_INSTANCE"] = instance;
+    start.Environment["Pool__WebDashboard"] = dashboard.ToString();
+    using var core = Process.Start(start)!;
+    var errors = core.StandardError.ReadToEndAsync(ct);
+    try
+    {
+        using var readyTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        readyTimeout.CancelAfter(TimeSpan.FromSeconds(20));
+        await pipe.WaitForConnectionAsync(readyTimeout.Token);
+        using var reader = new StreamReader(pipe, leaveOpen: true);
+        using var writer = new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true };
+        async Task<JsonNode> Receive() => JsonNode.Parse(await reader.ReadLineAsync(readyTimeout.Token)
+            ?? throw new IOException("Supervised control disconnected: " + await errors))!;
+
+        var hello = await Receive();
+        Check((string?)hello["type"] == "hello" && (int?)hello["version"] == 1 &&
+            (string?)hello["instance"] == instance && (string?)hello["token"] == "test-token", "DotHerd hello");
+        var tray = await Receive();
+        Check((string?)tray["type"] == "tray.update" && (bool?)tray["enabled"]?["open"] == dashboard,
+            "dashboard tray action follows the dashboard setting");
+        Check((string?)(await Receive())["type"] == "ready", "supervised core sends ready");
+
+        using var http = new HttpClient { BaseAddress = new Uri(url) };
+        if (dashboard)
+        {
+            Check((await http.GetStringAsync("/api/workers", ct)).Contains("[]"), "dashboard management is ready");
+            await Task.Delay(TimeSpan.FromSeconds(16), ct);
+            Check(!core.HasExited, "supervised core survives a standalone idle check interval");
+        }
+
+        await using (var client = await McpClient.CreateAsync(new StdioClientTransport(new()
+        {
+            Command = binary, WorkingDirectory = sandbox, Arguments = ["mcp", "--connect-only"],
+            EnvironmentVariables = new Dictionary<string, string?> { ["urls"] = url }
+        }), cancellationToken: ct))
+            Check((await client.ListToolsAsync(cancellationToken: ct)).Count == 3, "connect-only lists tools from the managed core");
+
+        await writer.WriteLineAsync("{\"type\":\"shutdown\"}".AsMemory(), ct);
+        await core.WaitForExitAsync(ct).WaitAsync(TimeSpan.FromSeconds(10), ct);
+        Check(core.ExitCode == 0, await errors);
+        await CheckConnectOnlyUnavailable(binary, sandbox, url, ct);
+        using var reservation = new TcpListener(IPAddress.Loopback, port);
+        reservation.Start();
+        Console.WriteLine($"Passed: supervised ready, MCP, shutdown, and connect-only failure with dashboard={dashboard}.");
+    }
+    finally
+    {
+        if (!core.HasExited) { core.Kill(entireProcessTree: true); await core.WaitForExitAsync(); }
+    }
 }
 
 static async Task WaitForDashboard(HttpClient http, CancellationToken ct)

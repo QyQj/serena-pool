@@ -12,6 +12,21 @@ internal sealed partial class PoolSettings
     public string? Executable { get; init; }
     public bool WebDashboard { get; init; } = true;
     public bool WebDashboardOpenOnLaunch { get; init; }
+    public bool SerenaWebDashboard { get; init; }
+
+    public static bool TryReadHostArguments(string[] args, bool allowSerenaDashboard, out string[] hostArgs,
+        out bool? serenaDashboard)
+    {
+        hostArgs = args;
+        serenaDashboard = null;
+        if (allowSerenaDashboard && args is [.. var remaining, "--serena-web-dashboard", var value] &&
+            bool.TryParse(value, out var enabled))
+        {
+            hostArgs = remaining;
+            serenaDashboard = enabled;
+        }
+        return hostArgs is [] or ["--urls", _];
+    }
 
     public static Uri ReadAddress(IConfiguration configuration)
     {

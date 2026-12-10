@@ -32,6 +32,10 @@
   <data name="DashboardCallLease" xml:space="preserve"><value>领用编号</value></data>
   <data name="DashboardCallLog" xml:space="preserve"><value>调用日志</value></data>
   <data name="DashboardCallLogEmpty" xml:space="preserve"><value>暂无已结束的调用</value></data>
+  <data name="DashboardCallResponse" xml:space="preserve"><value>返回内容</value></data>
+  <data name="DashboardCallResponseEmpty" xml:space="preserve"><value>返回内容为空</value></data>
+  <data name="DashboardCallResponseLoading" xml:space="preserve"><value>正在读取返回内容…</value></data>
+  <data name="DashboardCallResponseTruncated" xml:space="preserve"><value>返回内容过长，已截断至 16 KiB 以内。</value></data>
   <data name="DashboardCallSucceeded" xml:space="preserve"><value>成功</value></data>
   <data name="DashboardCallSummary" xml:space="preserve"><value>已保留 {0} 条调用，最多 {1} 条</value></data>
   <data name="DashboardCallTime" xml:space="preserve"><value>开始时间</value></data>
@@ -42,7 +46,7 @@
   <data name="DashboardReplUsage" xml:space="preserve"><value>REPL 工具使用情况</value></data>
   <data name="DashboardReplUsageEmpty" xml:space="preserve"><value>暂无已记录的工具调用</value></data>
   <data name="DashboardToolInvocations" xml:space="preserve"><value>调用次数</value></data>
-  <data name="DashboardUsageSummary" xml:space="preserve"><value>{1} 条调用中有 {0} 条取得了工具使用数据</value></data>
+  <data name="DashboardUsageSummary" xml:space="preserve"><value>serena_repl 调用 {2} 次。{1} 条日志中有 {0} 条取得了工具使用数据。</value></data>
   <data name="DashboardActive" xml:space="preserve"><value>使用中</value></data>
   <data name="DashboardClose" xml:space="preserve"><value>关闭详情</value></data>
   <data name="DashboardConfirmRecycle" xml:space="preserve"><value>回收实例 #{0}？</value></data>
@@ -100,14 +104,19 @@
   <data name="LoopbackRequired" xml:space="preserve"><value>请为 --urls 指定包含固定端口的本机回环地址。</value></data>
   <data name="ManagedSettings" xml:space="preserve"><value>  写入内容（Serena Pool 管理项）</value></data>
   <data name="McpConfigLine" xml:space="preserve"><value>  MCP 配置    {0}</value></data>
-  <data name="McpUsage" xml:space="preserve"><value>用法：serena-pool mcp|dashboard [--urls {0}]</value></data>
+  <data name="McpUsage" xml:space="preserve"><value>用法：serena-pool mcp [--connect-only]、dashboard 或 --supervised，均可附加 --urls {0}。启动新核心时，可在 mcp 或 --supervised 命令末尾附加 --serena-web-dashboard &lt;true|false&gt;。</value></data>
   <data name="MissingJsonPath" xml:space="preserve"><value>JSON 配置路径不存在：{0}。</value></data>
   <data name="MissingReplTools" xml:space="preserve"><value>Serena 未提供所需的 REPL 与初始化工具。</value></data>
   <data name="MissingWorkerPid" xml:space="preserve"><value>未收到 Serena 启动进程 ID。</value></data>
   <data name="DashboardAddressOccupied" xml:space="preserve"><value>地址 {0} 已被占用。请关闭占用进程，或用 --urls 指定其他管理页地址。</value></data>
   <data name="CoreAlreadyRunning" xml:space="preserve"><value>端口 {0} 对应的核心进程已在运行。</value></data>
+  <data name="SupervisedCoreConflict" xml:space="preserve"><value>端口 {0} 已有 Serena Pool 核心进程。若要将独立核心迁移到 DotHerd，请先断开客户端，等领用超时且核心退出后再启动受管应用。若要另启一个池，请配置其他端口。</value></data>
+  <data name="SupervisedCoreUnavailable" xml:space="preserve"><value>无法连接 {0} 对应的 DotHerd 受管 Serena Pool 核心。请在 DotHerd 中启动 SerenaPool，并确认网桥和核心使用同一端口。</value></data>
+  <data name="DotHerdEnvironmentRequired" xml:space="preserve"><value>缺少 {0}，请通过 DotHerd 启动受管 Serena Pool 核心。</value></data>
+  <data name="DotHerdControlDisconnected" xml:space="preserve"><value>DotHerd 控制通道在收到停止请求前断开。</value></data>
   <data name="DashboardDisabled" xml:space="preserve"><value>Pool__WebDashboard 已禁用管理页。</value></data>
   <data name="DashboardStartFailed" xml:space="preserve"><value>无法启动地址为 {0} 的管理页。</value></data>
+  <data name="SupervisedDashboardExited" xml:space="preserve"><value>受管管理页已退出，退出码为 {0}。请在 DotHerd 中重启 SerenaPool 以恢复管理页。</value></data>
   <data name="PoolConnectFailed" xml:space="preserve"><value>无法连接 Serena Pool（{0}）。{1}</value></data>
   <data name="PositiveTimeoutsRequired" xml:space="preserve"><value>IdleTimeout 和 LeaseTimeout 必须大于零。</value></data>
   <data name="SessionManagementFailed" xml:space="preserve"><value>Serena 无法管理领用会话：{0}</value></data>
@@ -115,7 +124,6 @@
   <data name="RegistrationFailed" xml:space="preserve"><value>无法生成 {0} 的 MCP 注册。</value></data>
   <data name="RegularSkillRequired" xml:space="preserve"><value>Skill 必须是普通文件：{0}。</value></data>
   <data name="ReleasedLease" xml:space="preserve"><value>领用已释放，排队的调用已取消。</value></data>
-  <data name="ReleaseToolDescription" xml:space="preserve"><value>释放私有 instance_id。排队的调用会取消，已执行的调用可能继续完成。</value></data>
   <data name="RollbackIncomplete" xml:space="preserve"><value>以下路径需要手动检查：{0}</value></data>
   <data name="RuntimeDetails" xml:space="preserve"><value>运行信息</value></data>
   <data name="SerenaDisconnected" xml:space="preserve"><value>Serena 已断开连接。</value></data>

@@ -19,10 +19,6 @@ internal sealed class PoolTools
     [McpServerTool(Name = "list", Title = "SerenaPool List", ReadOnly = true), LocalizedDescription("ListToolDescription")]
     public static WorkerView[] List(InstancePool pool) => pool.Snapshot();
 
-    [McpServerTool(Name = "release", Title = "SerenaPool Release"), LocalizedDescription("ReleaseToolDescription")]
-    public static bool Release(InstancePool pool, [LocalizedDescription("ToolInstanceId")] string instance_id) =>
-        pool.Release(Parse(instance_id));
-
     private static Guid Parse(string id) => Guid.TryParseExact(id, "N", out var value)
         ? value : throw new McpException(LocalText("InvalidInstanceId"));
 }

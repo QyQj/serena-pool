@@ -5,14 +5,20 @@ namespace SerenaPool;
 
 internal static class StdioBridge
 {
-    public static async Task RunAsync(Uri address, ILogger log)
+    public static async Task RunAsync(Uri address, bool connectOnly, bool? serenaDashboard, ILogger log)
     {
-        using var pipe = new LocalPipeAddress(address.Port).ConnectClient();
-        try { await pipe.ConnectAsync(200); }
+        using var pipe = new LocalPipeAddress(address.Port, connectOnly).ConnectClient();
+        try { await pipe.ConnectAsync(connectOnly ? 1000 : 200); }
+        catch (TimeoutException ex) when (connectOnly)
+        {
+            throw new IOException(LocalText("SupervisedCoreUnavailable", address), ex);
+        }
         catch (TimeoutException)
         {
             log.LogInformation("Core pipe unavailable, attempting to start the core");
             var start = ProcessLauncher.Self("--background-core", "--urls", address.GetLeftPart(UriPartial.Authority));
+            if (serenaDashboard is { } enabled)
+                start.Environment["Pool__SerenaWebDashboard"] = enabled.ToString();
             start.WorkingDirectory = AppContext.BaseDirectory;
             start.RedirectStandardInput = start.RedirectStandardOutput = start.RedirectStandardError = true;
             start.StandardErrorEncoding = Encoding.UTF8;

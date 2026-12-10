@@ -32,13 +32,13 @@ internal static partial class ProcessLauncher
             throw new Win32Exception(Marshal.GetLastPInvokeError());
     }
 
-    public static async Task<int> LaunchUnixAsync(int parent, string executable, string directory)
+    public static async Task<int> LaunchUnixAsync(int parent, string executable, string directory, string dashboard)
     {
         if (setpgid(0, 0) != 0) throw new Win32Exception(Marshal.GetLastPInvokeError());
         try
         {
             if (getppid() != parent) return 1;
-            using var child = SerenaProcess.Spawn(executable, directory);
+            using var child = SerenaProcess.Spawn(executable, directory, dashboard);
             Console.WriteLine(child.Id);
             Console.Out.Flush();
             var exited = child.WaitForExitAsync();

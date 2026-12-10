@@ -199,7 +199,8 @@ internal static class HarnessSetup
                         .SetLaunch(target.Format, dotnet, managedArgs, executable, managedClaude);
                 }
             }
-            urls.Add(mcpArgs is ["--urls", var url] ? url : PoolSettings.DefaultAddress);
+            PoolSettings.TryReadHostArguments(mcpArgs, true, out var hostArgs, out _);
+            urls.Add(hostArgs is ["--urls", var url] ? url : PoolSettings.DefaultAddress);
             if (!state.Registrations.Any(item => item.Id == target.Id && PoolSettings.PathComparer.Equals(item.Config, target.Config)))
                 state.Registrations.Add(target);
         }
@@ -452,6 +453,6 @@ internal static class HarnessSetup
                 version.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '-' or '+') ? version : null;
         }
 
-        private static bool ValidMcpArgs(string[] args) => args is [] or ["--urls", _];
+        private static bool ValidMcpArgs(string[] args) => PoolSettings.TryReadHostArguments(args, true, out _, out _);
     }
 }

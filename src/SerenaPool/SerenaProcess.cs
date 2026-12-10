@@ -36,28 +36,34 @@ internal sealed partial class SerenaProcess(
 
     // This short-lived launcher starts Serena only after its parent owns the job.
     // Its standard handles pass straight to Serena, including after the launcher exits.
-    public static int Launch(string executable, string workdir)
+    public static int Launch(string executable, string workdir, string dashboard)
     {
         if (Console.OpenStandardInput().ReadByte() != 1) return -1;
-        using var child = Spawn(executable, workdir);
+        using var child = Spawn(executable, workdir, dashboard);
         return child.Id;
     }
 
-    internal static Process Spawn(string executable, string workdir)
+    internal static Process Spawn(string executable, string workdir, string dashboard)
     {
         var start = new ProcessStartInfo(executable) { UseShellExecute = false, WorkingDirectory = workdir };
         foreach (var arg in new[] { "start-mcp-server", "--transport", "stdio", "--project", workdir,
             "--context", "ide", "--agent-interface", "repl", "--add-mode", "no-memories",
-            "--enable-web-dashboard", "false", "--enable-gui-log-window", "false" })
+            "--enable-web-dashboard", dashboard, "--enable-gui-log-window", "false" })
             start.ArgumentList.Add(arg);
+        if (dashboard == "true")
+        {
+            start.ArgumentList.Add("--open-web-dashboard");
+            start.ArgumentList.Add("false");
+        }
         return Process.Start(start)!;
     }
 
     public static async Task<SerenaProcess> StartAsync(string directory, PoolSettings settings, CancellationToken token)
     {
         var executable = settings.ResolveExecutable();
-        var start = OperatingSystem.IsWindows() ? ProcessLauncher.Self("--launch-serena", executable, directory)
-            : ProcessLauncher.Self("--launch-unix", Environment.ProcessId.ToString(), executable, directory);
+        var dashboard = settings.SerenaWebDashboard ? "true" : "false";
+        var start = OperatingSystem.IsWindows() ? ProcessLauncher.Self("--launch-serena", executable, directory, dashboard)
+            : ProcessLauncher.Self("--launch-unix", Environment.ProcessId.ToString(), executable, directory, dashboard);
         start.RedirectStandardInput = start.RedirectStandardOutput = start.RedirectStandardError = true;
         var launcher = Process.Start(start)!;
         Action? cleanup = null;

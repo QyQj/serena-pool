@@ -33,7 +33,7 @@
     <p id="call-summary"></p>
     <div class="surface table-wrap" role="region" aria-labelledby="calls-title" tabindex="0">
       <table>
-        <thead><tr><th scope="col">{{DashboardCallTime}}</th><th scope="col">{{DashboardWorkdir}}</th><th scope="col">{{DashboardCallLease}}</th><th scope="col">{{DashboardStatus}}</th><th scope="col">{{DashboardCallDuration}}</th><th scope="col">{{DashboardReplTools}}</th></tr></thead>
+        <thead><tr><th scope="col">{{DashboardCallTime}}</th><th scope="col">{{DashboardWorkdir}}</th><th scope="col">{{DashboardCallLease}}</th><th scope="col">{{DashboardStatus}}</th><th scope="col">{{DashboardCallDuration}}</th><th scope="col">{{DashboardReplTools}}</th><th scope="col">{{DashboardCallResponse}}</th></tr></thead>
         <tbody id="call-rows"></tbody>
       </table>
       <p id="calls-empty" class="activity-empty" hidden>{{DashboardCallLogEmpty}}</p>
@@ -50,6 +50,14 @@
       <p id="usage-empty" class="activity-empty" hidden>{{DashboardReplUsageEmpty}}</p>
     </div>
   </section>
+  <dialog id="call-response" class="surface" aria-labelledby="call-response-title">
+    <div class="detail-head">
+      <h2 id="call-response-title">{{DashboardCallResponse}}</h2>
+      <form method="dialog"><button autofocus>{{DashboardClose}}</button></form>
+    </div>
+    <p id="call-response-status" role="status"></p>
+    <pre id="call-response-body" role="region" aria-labelledby="call-response-title" tabindex="0" hidden><code></code></pre>
+  </dialog>
   <p id="notice" role="status" aria-live="polite"></p>
 </main>
 </body>

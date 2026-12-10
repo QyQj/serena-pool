@@ -8,9 +8,6 @@ internal sealed record Acquisition(string instance_id, string workdir, string in
 internal sealed record LeaseView(long Number, DateTimeOffset Acquired, DateTimeOffset LastActivity);
 internal sealed record WorkerView(long Number, string Workdir, int? Pid, string State, DateTimeOffset Started,
     DateTimeOffset? RecycleAt, bool Running, int Queued, string? LastError, LeaseView[] Leases);
-internal sealed record CallLog(DateTimeOffset At, string Workdir, long Lease, string Status,
-    double ElapsedMs, Dictionary<string, int>? Tools);
-internal sealed record CallHistory(int Capacity, CallLog[] Calls);
 
 internal sealed class InstancePool(PoolSettings settings, IHostApplicationLifetime lifetime, ILogger<InstancePool> log) : BackgroundService
 {
@@ -46,13 +43,15 @@ internal sealed class InstancePool(PoolSettings settings, IHostApplicationLifeti
         public readonly long Timestamp = Stopwatch.GetTimestamp();
         public string Status = "failed";
         public ReplUsage? Usage;
+        public int ReplCalls;
+        public CallResponse? Response;
     }
 
     private const int CallHistoryCapacity = 200;
     private readonly Lock sync = new();
     private readonly Dictionary<string, Worker> workers = new(PoolSettings.PathComparer);
     private readonly Dictionary<Guid, Lease> leases = [];
-    private readonly Queue<CallLog> calls = new(CallHistoryCapacity);
+    private readonly Queue<(CallLog Log, CallResponse? Response)> calls = new(CallHistoryCapacity);
     private long nextNumber;
 
     public bool IsHostIdle()
@@ -112,10 +111,12 @@ internal sealed class InstancePool(PoolSettings settings, IHostApplicationLifeti
         var activity = settings.WebDashboard ? new CallActivity() : null;
         return RunAsync(lease.Worker, lease, token, async () =>
         {
+            if (activity is not null) activity.ReplCalls = 1;
             var (result, usage) = await lease.Worker.Backend!.CallAsync(lease.Session, code, lifetime.ApplicationStopping);
             if (activity is not null)
             {
                 activity.Usage = usage;
+                activity.Response = CallResponse.FromResult(result);
                 activity.Status = result.IsError == true || usage?.Failed == true ? "failed" :
                     usage is null ? "unverified" : "succeeded";
             }
@@ -153,16 +154,23 @@ internal sealed class InstancePool(PoolSettings settings, IHostApplicationLifeti
         catch (OperationCanceledException) when (waiting.IsCancellationRequested && !lifetime.ApplicationStopping.IsCancellationRequested)
         {
             if (activity is not null) activity.Status = "canceled";
-            if (lease?.Released.IsCancellationRequested == true) throw new McpException(LocalText("ReleasedLease"));
+            if (lease?.Released.IsCancellationRequested == true)
+            {
+                var message = LocalText("ReleasedLease");
+                if (activity is not null) activity.Response = CallResponse.FromText(message);
+                throw new McpException(message);
+            }
             throw;
         }
         catch (Exception ex) when (started)
         {
             if (activity is not null) activity.Status = "unknown";
+            var message = lease is null ? ex.Message : LocalText("UnknownOutcome", ex.Message);
+            if (activity is not null) activity.Response = CallResponse.FromText(message);
             SerenaProcess? backend;
             lock (sync)
             {
-                worker.Error = lease is null ? ex.Message : LocalText("UnknownOutcome", ex.Message);
+                worker.Error = message;
                 worker.Failed = true;
                 foreach (var id in worker.Leases.Keys.ToArray()) RemoveLease(id);
                 backend = worker.Backend;
@@ -174,7 +182,12 @@ internal sealed class InstancePool(PoolSettings settings, IHostApplicationLifeti
                 log.LogWarning("Worker {Worker} failed ({ErrorType})", worker.Number, ex.GetType().Name);
                 await backend.DisposeAsync();
             }
-            throw new McpException(worker.Error, ex);
+            throw new McpException(message, ex);
+        }
+        catch (McpException ex) when (activity is not null)
+        {
+            activity.Response = CallResponse.FromText(ex.Message);
+            throw;
         }
         finally
         {
@@ -187,17 +200,14 @@ internal sealed class InstancePool(PoolSettings settings, IHostApplicationLifeti
                 if (lease is not null && activity is not null)
                 {
                     if (calls.Count == CallHistoryCapacity) calls.Dequeue();
-                    calls.Enqueue(new(activity.At, worker.Path, lease.Number, activity.Status,
-                        Stopwatch.GetElapsedTime(activity.Timestamp).TotalMilliseconds, activity.Usage?.Tools));
+                    var responseId = activity.Response is null ? (Guid?)null : Guid.NewGuid();
+                    calls.Enqueue((new(activity.At, worker.Path, lease.Number, activity.Status,
+                        Stopwatch.GetElapsedTime(activity.Timestamp).TotalMilliseconds, activity.ReplCalls,
+                        activity.Usage?.Tools, responseId), activity.Response));
                 }
             }
             if (entered) worker.Gate.Release();
         }
-    }
-
-    public bool Release(Guid id)
-    {
-        lock (sync) return RemoveLease(id);
     }
 
     private bool RemoveLease(Guid id)
@@ -230,7 +240,12 @@ internal sealed class InstancePool(PoolSettings settings, IHostApplicationLifeti
 
     public CallHistory RecentCalls()
     {
-        lock (sync) return new(CallHistoryCapacity, calls.Reverse().ToArray());
+        lock (sync) return new(CallHistoryCapacity, calls.Reverse().Select(call => call.Log).ToArray());
+    }
+
+    public CallResponse? RecentCallResponse(Guid id)
+    {
+        lock (sync) return calls.FirstOrDefault(call => call.Log.ResponseId == id).Response;
     }
 
     public async Task<bool> RecycleAsync(long number)

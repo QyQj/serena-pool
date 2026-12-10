@@ -7,11 +7,11 @@ Serena Pool 让同一台电脑上的多个 MCP 客户端和编码 Agent 共用 [
 ## 核心特性
 
 - **按工作目录 / worktree 复用进程**：将 `workdir` 规范化为物理绝对路径（自动解析符号链接与目录联接），同一仓库的多个客户端共用同一个预热好的 Serena 与语言服务器进程，不同 Git worktree 并行运行、互不干扰。
-- **隔离的 REPL 会话（领用 / Lease）**：每次调用 `acquire(workdir)` 都会在 Serena 中开启独立的 REPL 会话并返回私有 `instance_id`，各 Agent 的 Python 变量命名空间相互隔离，同时避免重复启动语言服务器。只要领用有效，其他 Agent 反复领用、释放同一实例也会保留当前领用的变量。
+- **隔离的 REPL 会话（领用 / Lease）**：每次调用 `acquire(workdir)` 都会在 Serena 中开启独立的 REPL 会话并返回私有 `instance_id`，各 Agent 的 Python 变量命名空间相互隔离，同时避免重复启动语言服务器。同一实例上的其他 Agent 可独立领用，各自的变量在领用有效期内保留。
 - **同目录串行调度**：发往同一项目目录的调用通过实例内互斥门控排队顺序执行，防止并发操作 REPL 或 LSP 状态产生冲突。
 - **多客户端共享 stdio 实例池**。每个客户端经独立的桥接进程和本机命名管道连接共享核心。
 - **支持 7 种客户端**：`serena-pool setup` 可按需安装配套 Skill、注册 MCP，或输出 stdio MCP JSON 交给 Moor 等网关托管。
-- **本机 Web 管理页**：在 `http://127.0.0.1:32980/` 实时查看实例状态、PID、执行/排队数、最近错误和领用记录，支持手动释放滞留领用与回收空闲实例。Windows 上可从系统托盘打开管理页。
+- **本机 Web 管理页**：在 `http://127.0.0.1:32980/` 实时查看实例状态、PID、执行/排队数、最近错误、领用记录和近期调用，也可手动释放领用及回收空闲或已失效的实例。Windows 上可从系统托盘打开管理页。
 - **子进程树可靠回收**：Windows 使用 Job Object（`KILL_ON_JOB_CLOSE`），Linux 和 macOS 使用独立 POSIX 进程组配合父进程守望启动器，即使管理进程异常退出也不会残留语言服务器子进程。
 
 ## 工作原理
@@ -24,8 +24,8 @@ MCP 客户端 ── stdio ── 桥接器 ── MCP 管道 ──┐
 
 1. **按需启动核心**。每个 `serena-pool mcp` 桥接器通过仅限同一用户的命名管道连接核心，需要时自动启动。使用配置的管理页端口标识实例池。多个桥接器同时启动时，由操作系统互斥锁保证同一用户、同一端口只启动一个核心。核心通过命名管道处理 MCP 和管理请求。
 2. **按目录管理实例**。核心按项目或 Git worktree 启动 Serena REPL 工作进程，为每次领用打开独立的 REPL 会话。
-3. **管理后台独立运行**。启用时，核心启动独立的 ASP.NET Core 管理后台，由它监听配置的回环 TCP 端口。管理后台走专用管道读取状态和执行管理操作。单独重启管理后台时，核心保留实例、正在执行的调用、领用和调用历史。
-4. **自动回收与空闲退出**。`Pool__LeaseTimeout` 回收无活动领用，排队和执行期间暂停计时。`Pool__IdleTimeout` 回收无领用、无待处理调用的空闲实例。核心每 15 秒检查一次，所有 stdio 客户端断开且实例全部回收后退出，自动启动的管理后台随之退出。
+3. **管理后台独立运行**。启用时，核心启动独立的 ASP.NET Core 管理后台，由它监听配置的回环 TCP 端口。管理后台通过专用管道读取实例状态、调用历史，并执行手动释放和回收。单独重启管理后台时，核心保留实例、正在执行的调用、领用和调用历史。
+4. **自动回收与空闲退出**。`Pool__LeaseTimeout` 默认在领用闲置 1 小时后让它失效，排队或执行中的调用会保持领用有效。实例没有领用或待处理调用后，默认再保留 10 分钟，由 `Pool__IdleTimeout` 控制。独立核心每 15 秒检查一次，所有 stdio 客户端断开且实例全部回收后退出，自动启动的管理后台随之退出。
 
 ## 运行前提
 
@@ -61,15 +61,15 @@ serena-pool setup codex
 
 ### 升级
 
-从旧版本升级时，用 `0.3.1` 为已配置的客户端重新执行 `setup`。以 Codex 为例：
+从旧版本升级时，用 `0.4.0` 为已配置的客户端重新执行 `setup`。以 Codex 为例：
 
 ```sh
-dotnet tool exec SerenaPool@0.3.1 -- setup codex
+dotnet tool exec SerenaPool@0.4.0 -- setup codex
 ```
 
-已安装的客户端如果共用同一份 skill，请在同一条命令里一起更新，例如 `setup codex cursor`。习惯使用全局命令时，先运行 `dotnet tool update --global SerenaPool --version 0.3.1`，再执行 `serena-pool setup codex`。
+已安装的客户端如果共用同一份 skill，请在同一条命令里一起更新，例如 `setup codex cursor`。习惯使用全局命令时，先运行 `dotnet tool update --global SerenaPool --version 0.4.0`，再执行 `serena-pool setup codex`。
 
-释放正在使用的领用并关闭连接旧共享池的客户端。等旧后台进程退出后，再开启新会话。仅升级全局工具不会修改客户端里固定的版本。
+关闭连接旧共享池的客户端。等领用超时、旧核心退出后，再开启新会话。仅升级全局工具不会修改客户端里固定的版本。
 
 ### 配置方式
 
@@ -83,6 +83,12 @@ dotnet tool exec SerenaPool@0.3.1 -- setup codex
 | `serena-pool setup --mcp-json` | 把 `mcpServers` JSON 输出到标准输出，包含固定版本与可执行文件绝对路径，不写入安装文件。 |
 
 使用 Moor 托管时，先运行 `setup --skill-only codex` 安装 Skill，再将 `setup --mcp-json` 的输出粘贴到 Moor 的 **服务器 → 导入 JSON**，然后让 Codex 连接 Moor 的 MCP 端点。[Moor 配置说明](https://github.com/varandrew/moor#quickstart)
+
+### 由 DotHerd 托管
+
+从 DotHerd 可访问的源执行 `dotherd install SerenaPool`，安装 0.4.0 或更新版本。先确认 DotHerd 宿主能找到 `serena`，也可通过 `Pool__Executable` 指定可执行文件或所在目录的绝对路径。迁移默认实例池时，先关闭直连 Serena Pool 的客户端，等领用超时、独立核心退出后再在 DotHerd 中启动。客户端应连接 DotHerd 网关。如需配套 Skill，可对相应客户端运行 `setup --skill-only`。
+
+DotHerd 在前台运行 `serena-pool --supervised`，为每个客户端启动独立的 `mcp --connect-only` 桥接器。桥接器共享受管核心，核心不可用时会在 stderr 报错。受管核心由 DotHerd 启停，实例与租约继续按原策略回收。DotHerd 提供托盘图标和打开管理页的操作。设置 `Pool__WebDashboard=false` 会关闭管理页并禁用打开操作。若需换端口，在 DotHerd 宿主环境中设置 `urls`，让受管核心和桥接器继承同一回环地址。NuGet 标准 MCP 清单使用独立的 `mcp` 入口。
 
 ### 支持的客户端（`setup`）
 
@@ -114,8 +120,10 @@ dotnet tool exec SerenaPool@0.3.1 -- setup codex
 ### CLI 命令
 
 ```sh
-serena-pool mcp [--urls http://127.0.0.1:32980]
+serena-pool mcp [--urls http://127.0.0.1:32980] [--serena-web-dashboard <true|false>]
+serena-pool mcp --connect-only [--urls http://127.0.0.1:32980]
 serena-pool dashboard [--urls http://127.0.0.1:32980]
+serena-pool --supervised [--urls http://127.0.0.1:32980] [--serena-web-dashboard <true|false>]
 serena-pool setup [--skill-only | --mcp-only] [harness ...]
 serena-pool setup --mcp-json
 serena-pool --help
@@ -145,9 +153,8 @@ serena-pool --help
 | MCP 工具 | 用法说明 |
 | --- | --- |
 | `list()` | 只读查看当前所有实例（`number`、`workdir`、`pid`、`state`、`started`、`recycleAt`、`running`、`queued`、`lastError`）以及公开的领用编号，不会泄露私有的 `instance_id`。 |
-| `acquire(workdir)` | 传入已存在的项目或 worktree 绝对路径，按需启动对应实例并返回 `{ instance_id, workdir, instructions }`。每个 Agent/会话应独立领用并妥善保存各自的 `instance_id`。 |
+| `acquire(workdir)` | 传入已存在的项目或 worktree 绝对路径，按需启动对应实例，成功时返回 `{ instance_id, workdir, instructions }`。即使复用已运行的实例，也会带上 Serena 的 `initial_instructions` 文本。每个 Agent/会话应独立领用并妥善保存各自的 `instance_id`。 |
 | `call(instance_id, code)` | 在领用的 Serena REPL 会话中执行 Python 代码，变量在同一领用周期内持久保留。通过 `s.lsp` 调用符号分析，通过 `s.info(...)` 查看 API 签名。 |
-| `release(instance_id)` | 释放会话领用并取消属于该领用的排队调用（已开始执行的调用会继续完成）。返回是否实际释放。 |
 
 在 `call(instance_id, code)` 中运行 Serena REPL 代码示例：
 
@@ -173,11 +180,11 @@ symbols
 在浏览器打开 [http://127.0.0.1:32980/](http://127.0.0.1:32980/)（若使用了 `--urls` 则替换为对应端口）。
 
 - **仅限本机同源访问**：仅放行回环 IP、`127.0.0.1`/`localhost` 主机头及同源 `Origin` 请求，跨源或非本机访问将返回 `403 Forbidden`。
-- **免令牌操作**：查看实例和领用状态、释放领用（`DELETE /api/leases/{number}`）以及回收空闲/已失效实例（`DELETE /api/workers/{number}`）均无需输入令牌，破坏性操作前会弹出确认对话框。
-- **调用日志与 REPL 工具统计**：`/api/calls` 在内存中保留最近 200 条已结束的 REPL 请求，包括工作目录、公开领用编号、状态和含排队时间的耗时。管理页按这些请求中实际执行的 Serena 工具和 REPL 方法的调用次数排序，并显示有跟踪数据的请求数。日志只保存元数据，重启共享池后清空。
+- **手动操作**：管理页可以释放领用（`DELETE /api/leases/{number}`），也可以回收空闲或已失效的实例（`DELETE /api/workers/{number}`）。执行前会弹出确认对话框。
+- **调用日志与 REPL 工具统计**：`/api/calls` 列出内存中最近 200 条已结束的请求，包括工作目录、公开领用编号、状态、含排队时间的耗时和 REPL 调用次数。管理页统计外层 `serena_repl` 调用，纯 Python 脚本也计入，并按次数排列脚本中实际执行的 Serena 方法。点击「查看详情」可读到结果或错误，每条最多在内存保留 16 KiB 的 UTF-8 文本。返回内容可能包含代码和其他项目数据，重启共享池后清空。
 - **自动刷新**：页面可见时每 2.5 秒更新实例状态和调用历史。关闭浏览器页面不会停止后台实例池。
 
-Windows、macOS 和 Linux 都提供管理页，浏览器标签使用 Serena Pool 图标。Windows 上每个共享池还会显示一个同款托盘图标，点击即可用默认浏览器打开管理页。管理页默认启用，浏览器按需打开。核心仍运行时，可用 `serena-pool dashboard` 单独重启管理后台。手动启动的管理后台在核心不可用时会对管理请求返回 HTTP 503。
+Windows、macOS 和 Linux 都提供管理页，浏览器标签使用 Serena Pool 图标。Windows 上每个共享池还会显示一个同款托盘图标，点击即可用默认浏览器打开管理页。Windows Explorer 重启后，管理后台会自动重新注册托盘图标。管理页默认启用，浏览器按需打开。核心仍运行时，可用 `serena-pool dashboard` 单独重启管理后台。手动启动的管理后台在核心不可用时会对管理请求返回 HTTP 503。
 
 如需关闭管理页、管理 API、调用跟踪和托盘，在 MCP 条目的环境配置中将 `Pool__WebDashboard` 设为 `"false"`。stdio 照常使用，实例池不占用 TCP 端口。若希望共享池启动时自动打开已启用的管理页，将 `Pool__WebDashboardOpenOnLaunch` 设为 `"true"`。
 
@@ -186,6 +193,8 @@ Windows、macOS 和 Linux 都提供管理页，浏览器标签使用 Serena Pool
 ```toml
 env = { Pool__Executable = 'C:\tools\serena.exe', Pool__WebDashboard = "false" }
 ```
+
+如需为各 Serena 实例启用其自带的后台，在 MCP 客户端或 DotHerd 宿主环境中设置 `Pool__SerenaWebDashboard=true`，也可在 `mcp` 或 `--supervised` 命令末尾加上 `--serena-web-dashboard true`。命令行参数优先于环境变量，启动新核心时生效。修改后需重启核心。实例后台启动时不会自动弹窗，可从 Serena 自己的托盘图标或实例后台地址手动打开。
 
 ## 进程日志
 
@@ -205,9 +214,10 @@ Serena Pool 的 CLI、后台诊断和 MCP 消息默认跟随系统界面语言�
 | --- | --- | --- |
 | `SERENA_POOL_LANGUAGE` | 系统界面语言，其他语言默认英语 | 用于 CLI 输出和实例池消息，可设为英语或简体中文。 |
 | `Pool__Executable` | 依次搜索 `PATH`、`UV_TOOL_BIN_DIR`、`XDG_BIN_HOME` 和 `~/.local/bin` | 指定 Serena 可执行文件或其所在目录的绝对路径。 |
-| `Pool__IdleTimeout` | `00:10:00` | 实例在全部领用释放且无待处理调用后的空闲保留时长（必须大于零）。 |
+| `Pool__IdleTimeout` | `00:10:00` | 实例在无领用和待处理调用时的空闲保留时长（必须大于零）。 |
 | `Pool__WebDashboard` | `true` | 启用管理页、管理 API 和 Windows 托盘图标。 |
 | `Pool__WebDashboardOpenOnLaunch` | `false` | 共享池启动时，用浏览器打开已启用的管理页。 |
+| `Pool__SerenaWebDashboard` | `false` | 启动各 Serena 实例自带的后台，页面可手动打开。 |
 | `Pool__LeaseTimeout` | `01:00:00` | 无活动领用的超时回收时长，排队与执行期间暂停计时（必须大于零）。 |
 
 ## 从源码构建、测试与打包
@@ -222,7 +232,7 @@ dotnet build SerenaPool.slnx -c Release
 dotnet pack src/SerenaPool -c Release
 
 # 验证本地打包产物
-dotnet tool exec SerenaPool@0.3.1 --source src/SerenaPool/bin/Release -- --help
+dotnet tool exec SerenaPool@0.4.0 --source src/SerenaPool/bin/Release -- --help
 
 # 使用真实 Serena 与临时目录运行端到端冒烟测试
 dotnet run --project tests/SerenaPool.Smoke -c Release -- "<可写临时目录的绝对路径>"

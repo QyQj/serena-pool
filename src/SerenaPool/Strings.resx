@@ -32,6 +32,10 @@
   <data name="DashboardCallLease" xml:space="preserve"><value>Lease</value></data>
   <data name="DashboardCallLog" xml:space="preserve"><value>Call log</value></data>
   <data name="DashboardCallLogEmpty" xml:space="preserve"><value>No completed calls</value></data>
+  <data name="DashboardCallResponse" xml:space="preserve"><value>Response</value></data>
+  <data name="DashboardCallResponseEmpty" xml:space="preserve"><value>Empty response</value></data>
+  <data name="DashboardCallResponseLoading" xml:space="preserve"><value>Loading response…</value></data>
+  <data name="DashboardCallResponseTruncated" xml:space="preserve"><value>Only the first 16 KiB of the response are shown.</value></data>
   <data name="DashboardCallSucceeded" xml:space="preserve"><value>Succeeded</value></data>
   <data name="DashboardCallSummary" xml:space="preserve"><value>{0} of {1} retained calls</value></data>
   <data name="DashboardCallTime" xml:space="preserve"><value>Started</value></data>
@@ -42,7 +46,7 @@
   <data name="DashboardReplUsage" xml:space="preserve"><value>REPL tool usage</value></data>
   <data name="DashboardReplUsageEmpty" xml:space="preserve"><value>No recorded tool invocations</value></data>
   <data name="DashboardToolInvocations" xml:space="preserve"><value>Invocations</value></data>
-  <data name="DashboardUsageSummary" xml:space="preserve"><value>Tool usage captured for {0} of {1} calls</value></data>
+  <data name="DashboardUsageSummary" xml:space="preserve"><value>serena_repl calls: {2}. Tool usage captured for {0} of {1} log entries.</value></data>
   <data name="DashboardActive" xml:space="preserve"><value>In use</value></data>
   <data name="DashboardClose" xml:space="preserve"><value>Close details</value></data>
   <data name="DashboardConfirmRecycle" xml:space="preserve"><value>Recycle worker #{0}?</value></data>
@@ -100,14 +104,19 @@
   <data name="LoopbackRequired" xml:space="preserve"><value>Use a loopback address with a fixed port for --urls.</value></data>
   <data name="ManagedSettings" xml:space="preserve"><value>  Settings written by Serena Pool</value></data>
   <data name="McpConfigLine" xml:space="preserve"><value>  MCP config  {0}</value></data>
-  <data name="McpUsage" xml:space="preserve"><value>Usage: serena-pool mcp|dashboard [--urls {0}]</value></data>
+  <data name="McpUsage" xml:space="preserve"><value>Usage: serena-pool mcp [--connect-only], dashboard, or --supervised, each with optional --urls {0}. For a new core, append --serena-web-dashboard &lt;true|false&gt; to mcp or --supervised.</value></data>
   <data name="MissingJsonPath" xml:space="preserve"><value>JSON configuration path does not exist: {0}.</value></data>
   <data name="MissingReplTools" xml:space="preserve"><value>Serena did not provide the required REPL and initialization tools.</value></data>
   <data name="MissingWorkerPid" xml:space="preserve"><value>The Serena launcher did not report a process ID.</value></data>
   <data name="DashboardAddressOccupied" xml:space="preserve"><value>Address {0} is in use. Close the process using it or specify another dashboard address with --urls.</value></data>
   <data name="CoreAlreadyRunning" xml:space="preserve"><value>A core is already running for port {0}.</value></data>
+  <data name="SupervisedCoreConflict" xml:space="preserve"><value>A Serena Pool core already owns port {0}. To migrate a standalone core to DotHerd, disconnect its clients and wait for its leases to expire and the core to exit before starting the managed app again. For a separate pool, configure another port.</value></data>
+  <data name="SupervisedCoreUnavailable" xml:space="preserve"><value>Cannot connect to the DotHerd-managed Serena Pool core at {0}. Start SerenaPool in DotHerd and make sure the bridge and core use the same port.</value></data>
+  <data name="DotHerdEnvironmentRequired" xml:space="preserve"><value>Missing {0}. Start the supervised Serena Pool core through DotHerd.</value></data>
+  <data name="DotHerdControlDisconnected" xml:space="preserve"><value>The DotHerd control channel disconnected before shutdown.</value></data>
   <data name="DashboardDisabled" xml:space="preserve"><value>The dashboard is disabled by Pool__WebDashboard.</value></data>
   <data name="DashboardStartFailed" xml:space="preserve"><value>Could not start the dashboard at {0}.</value></data>
+  <data name="SupervisedDashboardExited" xml:space="preserve"><value>The supervised dashboard exited with code {0}. Restart SerenaPool in DotHerd to restore the dashboard.</value></data>
   <data name="PoolConnectFailed" xml:space="preserve"><value>Cannot connect to Serena Pool ({0}). {1}</value></data>
   <data name="PositiveTimeoutsRequired" xml:space="preserve"><value>IdleTimeout and LeaseTimeout must be greater than zero.</value></data>
   <data name="SessionManagementFailed" xml:space="preserve"><value>Serena could not manage the lease sessions: {0}</value></data>
@@ -115,7 +124,6 @@
   <data name="RegistrationFailed" xml:space="preserve"><value>Cannot generate the MCP registration for {0}.</value></data>
   <data name="RegularSkillRequired" xml:space="preserve"><value>The skill must be a regular file: {0}.</value></data>
   <data name="ReleasedLease" xml:space="preserve"><value>The lease was released and the queued call was canceled.</value></data>
-  <data name="ReleaseToolDescription" xml:space="preserve"><value>Release a private instance_id. Queued calls are cancelled and an executing call may finish.</value></data>
   <data name="RollbackIncomplete" xml:space="preserve"><value>Check these paths manually: {0}</value></data>
   <data name="RuntimeDetails" xml:space="preserve"><value>Runtime details</value></data>
   <data name="SerenaDisconnected" xml:space="preserve"><value>Serena disconnected.</value></data>

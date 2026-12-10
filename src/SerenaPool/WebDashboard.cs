@@ -10,23 +10,25 @@ internal static class WebDashboard
 {
     private static readonly Regex PageToken = new(@"\{\{([A-Za-z]+)\}\}", RegexOptions.CultureInvariant);
 
-    public static void Configure(WebApplication app, Uri address, bool openOnLaunch)
+    public static void Configure(WebApplication app, Uri address, bool openOnLaunch, bool startTray)
     {
         var pipe = new LocalPipeAddress(address.Port);
         var log = app.Logger;
         var coreUnavailable = 0;
-        app.MapGet("/api/workers", (HttpRequest request) => ForwardAsync(request, DashboardOperation.Workers));
-        app.MapGet("/api/calls", (HttpRequest request) => ForwardAsync(request, DashboardOperation.Calls));
+        app.MapGet("/api/workers", (HttpRequest request) => ForwardAsync(request, new(DashboardOperation.Workers)));
+        app.MapGet("/api/calls", (HttpRequest request) => ForwardAsync(request, new(DashboardOperation.Calls)));
+        app.MapGet("/api/calls/{id:guid}", (Guid id, HttpRequest request) =>
+            ForwardAsync(request, new(DashboardOperation.CallResponse, ResponseId: id)));
         app.MapDelete("/api/leases/{number:long}", (long number, HttpRequest request) =>
-            ForwardAsync(request, DashboardOperation.Release, number));
+            ForwardAsync(request, new(DashboardOperation.Release, number)));
         app.MapDelete("/api/workers/{number:long}", (long number, HttpRequest request) =>
-            ForwardAsync(request, DashboardOperation.Recycle, number));
+            ForwardAsync(request, new(DashboardOperation.Recycle, number)));
 
-        async Task<IResult> ForwardAsync(HttpRequest request, DashboardOperation operation, long number = 0)
+        async Task<IResult> ForwardAsync(HttpRequest request, DashboardRequest operation)
         {
             try
             {
-                var reply = await DashboardPipeServer.SendAsync(pipe, new(operation, number), request.HttpContext.RequestAborted);
+                var reply = await DashboardPipeServer.SendAsync(pipe, operation, request.HttpContext.RequestAborted);
                 if (Interlocked.Exchange(ref coreUnavailable, 0) == 1)
                     log.LogInformation("Management pipe connection restored");
                 return reply.Status switch
@@ -81,7 +83,7 @@ internal static class WebDashboard
 
         app.Lifetime.ApplicationStarted.Register(() =>
         {
-            if (OperatingSystem.IsWindows() && Environment.UserInteractive)
+            if (startTray && OperatingSystem.IsWindows() && Environment.UserInteractive)
                 WindowsDashboardTray.Start(address, openOnLaunch, app.Lifetime.ApplicationStopping, log);
             else if (openOnLaunch)
                 OpenBrowser(address, log);

@@ -1,20 +1,26 @@
+using System.IO.Pipes;
 using System.Text.Json;
 
 namespace SerenaPool;
 
-internal enum DashboardOperation { Unknown, Workers, Calls, Release, Recycle }
+internal enum DashboardOperation { Unknown, Workers, Calls, Release, Recycle, CallResponse }
 
-internal sealed record DashboardRequest(DashboardOperation Operation, long Number);
 internal sealed record DashboardReply(int Status, JsonElement? Payload = null);
 
 internal sealed class DashboardPipeServer(LocalPipeAddress address, InstancePool pool, ILogger<DashboardPipeServer> log)
     : BackgroundService
 {
     private static readonly JsonSerializerOptions Json = JsonSerializerOptions.Web;
+    private NamedPipeServerStream listener = null!;
+
+    public override Task StartAsync(CancellationToken cancellationToken)
+    {
+        listener = address.Listen(dashboard: true);
+        return base.StartAsync(cancellationToken);
+    }
 
     protected override async Task ExecuteAsync(CancellationToken stop)
     {
-        var listener = address.Listen(dashboard: true);
         try
         {
             while (!stop.IsCancellationRequested)
@@ -64,6 +70,9 @@ internal sealed class DashboardPipeServer(LocalPipeAddress address, InstancePool
             {
                 { Operation: DashboardOperation.Workers } => new(200, JsonSerializer.SerializeToElement(pool.Snapshot(), Json)),
                 { Operation: DashboardOperation.Calls } => new(200, JsonSerializer.SerializeToElement(pool.RecentCalls(), Json)),
+                { Operation: DashboardOperation.CallResponse, ResponseId: { } id } => pool.RecentCallResponse(id) is { } response
+                    ? new(200, JsonSerializer.SerializeToElement(response, Json))
+                    : new(404),
                 { Operation: DashboardOperation.Release, Number: > 0 } => new(pool.ReleaseByNumber(request.Number) ? 204 : 404),
                 { Operation: DashboardOperation.Recycle, Number: > 0 } => new(await pool.RecycleAsync(request.Number) ? 204 : 409),
                 _ => new(400)

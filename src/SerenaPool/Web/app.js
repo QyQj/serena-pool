@@ -1,6 +1,7 @@
 "use strict";
 const byId = id => document.getElementById(id);
 const rows = byId("rows"), detail = byId("detail"), connection = byId("connection"), notice = byId("notice");
+const callResponse = byId("call-response");
 const messages = __DASHBOARD_MESSAGES__;
 const text = (key, ...values) => messages[key].replace(/\{(\d+)\}/g, (_, index) => String(values[index]));
 const locale = document.documentElement.lang;
@@ -99,7 +100,8 @@ function render() {
   if (focused) document.querySelector('[data-key="' + CSS.escape(focused) + '"]')?.focus({preventScroll: true});
 }
 
-function renderActivity({capacity, calls}) {
+function renderActivity({capacity, calls, replCalls = 0}) {
+  const focused = document.activeElement?.dataset.key;
   const logRows = document.createDocumentFragment(), toolRows = document.createDocumentFragment();
   const totals = new Map();
   let observed = 0;
@@ -111,12 +113,16 @@ function renderActivity({capacity, calls}) {
     const tools = Object.entries(call.tools ?? {});
     if (call.tools !== null) observed++;
     for (const [name, count] of tools) totals.set(name, (totals.get(name) ?? 0) + count);
+    if (call.replCalls) tools.unshift(["serena_repl", call.replCalls]);
     row.append(heading,
       tableCell(text("DashboardWorkdir"), el("span", call.workdir, "path")),
       tableCell(text("DashboardCallLease"), el("span", call.lease, "mono")),
       tableCell(text("DashboardStatus"), el("span", callStates[call.status], "tag " + call.status)),
       tableCell(text("DashboardCallDuration"), el("span", durationFormat.format(call.elapsedMs), "elapsed")),
-      tableCell(text("DashboardReplTools"), el("span", tools.map(([name, count]) => name + " ×" + count).join(", ") || "—", "mono")));
+      tableCell(text("DashboardReplTools"), el("span", tools.map(([name, count]) => name + " ×" + count).join(", ") || "—", "mono")),
+      tableCell(text("DashboardCallResponse"), call.responseId
+        ? action(text("DashboardView"), "call-" + call.responseId, () => showCallResponse(call.responseId))
+        : "—"));
     logRows.append(row);
   }
   for (const [name, count] of [...totals].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))) {
@@ -128,10 +134,37 @@ function renderActivity({capacity, calls}) {
   byId("call-rows").replaceChildren(logRows);
   byId("usage-rows").replaceChildren(toolRows);
   byId("call-summary").textContent = text("DashboardCallSummary", calls.length, capacity);
-  byId("usage-summary").textContent = text("DashboardUsageSummary", observed, calls.length);
+  byId("usage-summary").textContent = text("DashboardUsageSummary", observed, calls.length, replCalls);
   byId("calls-empty").hidden = calls.length > 0;
   byId("usage-empty").hidden = totals.size > 0;
+  if (focused?.startsWith("call-"))
+    byId("call-rows").querySelector('[data-key="' + CSS.escape(focused) + '"]')?.focus({preventScroll: true});
 }
+
+async function showCallResponse(id) {
+  const status = byId("call-response-status"), body = byId("call-response-body");
+  status.textContent = text("DashboardCallResponseLoading");
+  body.hidden = true;
+  body.firstElementChild.textContent = "";
+  callResponse.dataset.id = id;
+  callResponse.showModal();
+  try {
+    const response = await (await api("/api/calls/" + encodeURIComponent(id))).json();
+    if (!callResponse.open || callResponse.dataset.id !== id) return;
+    body.firstElementChild.textContent = response.text;
+    body.hidden = response.text.length === 0;
+    body.scrollTop = 0;
+    status.textContent = response.truncated ? text("DashboardCallResponseTruncated")
+      : body.hidden ? text("DashboardCallResponseEmpty") : "";
+  } catch (err) {
+    if (callResponse.open && callResponse.dataset.id === id) status.textContent = err.message;
+  }
+}
+
+callResponse.addEventListener("close", () => {
+  const button = byId("call-rows").querySelector('[data-key="call-' + CSS.escape(callResponse.dataset.id) + '"]');
+  (button ?? byId("call-rows").closest(".table-wrap")).focus({preventScroll: true});
+});
 
 async function refresh() {
   if (syncing) return;

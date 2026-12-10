@@ -41,6 +41,10 @@ tr.selected > * { background: #eff7f0; }
 .activity h2 + p { margin-bottom: .6rem; }
 .activity .table-wrap { max-block-size: 28rem; }
 .activity-empty { text-align: center; padding: 1.4rem 1rem; }
+#call-response { width: min(48rem, calc(100% - 2rem)); padding: 1.25rem; color: inherit; }
+#call-response::backdrop { background: #102d2766; }
+#call-response-status:not(:empty) { margin-block-start: .65rem; }
+#call-response-body { max-block-size: 55vh; overflow: auto; white-space: pre-wrap; margin-block-end: 0; padding: .8rem; border-radius: 6px; background: #f4f7f3; }
 .elapsed { white-space: nowrap; }
 #empty { text-align: center; padding: 3rem 1rem; }
 #empty p { margin-top: .5rem; }
