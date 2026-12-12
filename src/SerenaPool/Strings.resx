@@ -24,6 +24,20 @@
   <data name="ConfigReadFailed" xml:space="preserve"><value>Cannot read {0} configuration at {1}: {2}</value></data>
   <data name="ConfigUnchanged" xml:space="preserve"><value>  MCP configuration unchanged</value></data>
   <data name="ConfiguredSerenaMissing" xml:space="preserve"><value>The Serena executable specified by Pool__Executable does not exist: {0}.</value></data>
+  <data name="DashboardOverview" xml:space="preserve"><value>Overview</value></data>
+  <data name="DashboardWorkers" xml:space="preserve"><value>Workers</value></data>
+  <data name="DashboardRunning" xml:space="preserve"><value>Running</value></data>
+  <data name="DashboardQueued" xml:space="preserve"><value>Queued</value></data>
+  <data name="DashboardSearch" xml:space="preserve"><value>Search directories</value></data>
+  <data name="DashboardNoWorkers" xml:space="preserve"><value>No matching directories</value></data>
+  <data name="DashboardAllStates" xml:space="preserve"><value>All statuses</value></data>
+  <data name="DashboardNoCalls" xml:space="preserve"><value>No calls with this status</value></data>
+  <data name="DashboardCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="DashboardDark" xml:space="preserve"><value>Switch to dark mode</value></data>
+  <data name="DashboardLight" xml:space="preserve"><value>Switch to light mode</value></data>
+  <data name="DashboardConfirm" xml:space="preserve"><value>Confirm action</value></data>
+  <data name="DashboardResponseView" xml:space="preserve"><value>View response</value></data>
+  <data name="DashboardWorkerGone" xml:space="preserve"><value>This worker is no longer in the pool.</value></data>
   <data name="DashboardAcquired" xml:space="preserve"><value>Acquired {0}</value></data>
   <data name="DashboardActions" xml:space="preserve"><value>Actions</value></data>
   <data name="DashboardCallCanceled" xml:space="preserve"><value>Canceled</value></data>
@@ -31,31 +45,29 @@
   <data name="DashboardCallFailed" xml:space="preserve"><value>Failed</value></data>
   <data name="DashboardCallLease" xml:space="preserve"><value>Lease</value></data>
   <data name="DashboardCallLog" xml:space="preserve"><value>Call log</value></data>
-  <data name="DashboardCallLogEmpty" xml:space="preserve"><value>No completed calls</value></data>
+  <data name="DashboardCallLogEmpty" xml:space="preserve"><value>No completed calls yet</value></data>
   <data name="DashboardCallResponse" xml:space="preserve"><value>Response</value></data>
   <data name="DashboardCallResponseEmpty" xml:space="preserve"><value>Empty response</value></data>
   <data name="DashboardCallResponseLoading" xml:space="preserve"><value>Loading response…</value></data>
   <data name="DashboardCallResponseTruncated" xml:space="preserve"><value>Only the first 16 KiB of the response are shown.</value></data>
   <data name="DashboardCallSucceeded" xml:space="preserve"><value>Succeeded</value></data>
-  <data name="DashboardCallSummary" xml:space="preserve"><value>{0} of {1} retained calls</value></data>
+  <data name="DashboardCallSummary" xml:space="preserve"><value>{0} / {1} retained</value></data>
   <data name="DashboardCallTime" xml:space="preserve"><value>Started</value></data>
   <data name="DashboardCallUnknown" xml:space="preserve"><value>Outcome unknown</value></data>
   <data name="DashboardCallUnverified" xml:space="preserve"><value>Trace unavailable</value></data>
-  <data name="DashboardReplTool" xml:space="preserve"><value>REPL tool</value></data>
   <data name="DashboardReplTools" xml:space="preserve"><value>REPL tools</value></data>
   <data name="DashboardReplUsage" xml:space="preserve"><value>REPL tool usage</value></data>
-  <data name="DashboardReplUsageEmpty" xml:space="preserve"><value>No recorded tool invocations</value></data>
-  <data name="DashboardToolInvocations" xml:space="preserve"><value>Invocations</value></data>
-  <data name="DashboardUsageSummary" xml:space="preserve"><value>serena_repl calls: {2}. Tool usage captured for {0} of {1} log entries.</value></data>
+  <data name="DashboardReplUsageEmpty" xml:space="preserve"><value>No tool invocations yet</value></data>
+  <data name="DashboardUsageSummary" xml:space="preserve"><value>Tool data available for {0} of {1} calls</value></data>
   <data name="DashboardActive" xml:space="preserve"><value>In use</value></data>
-  <data name="DashboardClose" xml:space="preserve"><value>Close details</value></data>
+  <data name="DashboardClose" xml:space="preserve"><value>Close</value></data>
   <data name="DashboardConfirmRecycle" xml:space="preserve"><value>Recycle worker #{0}?</value></data>
   <data name="DashboardConfirmRelease" xml:space="preserve"><value>Release lease #{0}? Queued calls will be canceled.</value></data>
   <data name="DashboardConflict" xml:space="preserve"><value>Only idle workers can be recycled.</value></data>
   <data name="DashboardConnected" xml:space="preserve"><value>Connected</value></data>
   <data name="DashboardConnecting" xml:space="preserve"><value>Connecting</value></data>
-  <data name="DashboardEmpty" xml:space="preserve"><value>No workers</value></data>
-  <data name="DashboardEmptyHint" xml:space="preserve"><value>Workers appear here after a client calls acquire(workdir).</value></data>
+  <data name="DashboardEmpty" xml:space="preserve"><value>No workers yet</value></data>
+  <data name="DashboardEmptyHint" xml:space="preserve"><value>Workers appear when a client runs acquire(workdir).</value></data>
   <data name="DashboardFailed" xml:space="preserve"><value>Connection failed</value></data>
   <data name="DashboardHttpError" xml:space="preserve"><value>Request failed (HTTP {0}).</value></data>
   <data name="DashboardIdle" xml:space="preserve"><value>Idle</value></data>
@@ -75,7 +87,6 @@
   <data name="DashboardStarted" xml:space="preserve"><value>Started</value></data>
   <data name="DashboardStarting" xml:space="preserve"><value>Starting</value></data>
   <data name="DashboardStatus" xml:space="preserve"><value>Status</value></data>
-  <data name="DashboardSummary" xml:space="preserve"><value>Workers {0} · Leases {1}</value></data>
   <data name="DashboardTitle" xml:space="preserve"><value>Serena Pool · Dashboard</value></data>
   <data name="DashboardView" xml:space="preserve"><value>View details</value></data>
   <data name="DashboardWorkdir" xml:space="preserve"><value>Working directory</value></data>

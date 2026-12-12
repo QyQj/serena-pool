@@ -31,6 +31,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Web/*" />
+    <EmbeddedResource Include="../../assets/icon.svg" LogicalName="SerenaPool.Web.icon.svg" />
     <EmbeddedResource Include="../../assets/icon.png" LogicalName="SerenaPool.Icon.Png" />
     <EmbeddedResource Include="../../assets/tray.ico" LogicalName="SerenaPool.Web.favicon.ico" />
     <EmbeddedResource Include="../../skills/serena-pool/SKILL.md" LogicalName="SerenaPool.Skill" />

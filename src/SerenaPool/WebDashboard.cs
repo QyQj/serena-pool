@@ -78,7 +78,9 @@ internal static class WebDashboard
             return Results.Content(script.Replace("__DASHBOARD_MESSAGES__", JsonSerializer.Serialize(DashboardText(language)),
                 StringComparison.Ordinal), "text/javascript; charset=utf-8");
         });
+        app.MapGet("/table.js", () => Results.Stream(OpenAsset("table.js"), "text/javascript"));
         app.MapGet("/app.css", () => Results.Stream(OpenAsset("app.css"), "text/css"));
+        app.MapGet("/icon.svg", () => Results.Stream(OpenAsset("icon.svg"), "image/svg+xml"));
         app.MapGet("/favicon.ico", () => Results.Stream(OpenAsset("favicon.ico"), "image/x-icon"));
 
         app.Lifetime.ApplicationStarted.Register(() =>

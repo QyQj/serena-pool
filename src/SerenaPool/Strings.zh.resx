@@ -24,6 +24,20 @@
   <data name="ConfigReadFailed" xml:space="preserve"><value>{0} 配置 {1} 无法读取：{2}</value></data>
   <data name="ConfigUnchanged" xml:space="preserve"><value>  MCP 配置未变更</value></data>
   <data name="ConfiguredSerenaMissing" xml:space="preserve"><value>Pool__Executable 指定的 Serena 启动程序不存在：{0}。</value></data>
+  <data name="DashboardOverview" xml:space="preserve"><value>运行概览</value></data>
+  <data name="DashboardWorkers" xml:space="preserve"><value>实例总数</value></data>
+  <data name="DashboardRunning" xml:space="preserve"><value>执行中</value></data>
+  <data name="DashboardQueued" xml:space="preserve"><value>排队中</value></data>
+  <data name="DashboardSearch" xml:space="preserve"><value>搜索工作目录</value></data>
+  <data name="DashboardNoWorkers" xml:space="preserve"><value>没有匹配的工作目录</value></data>
+  <data name="DashboardAllStates" xml:space="preserve"><value>全部状态</value></data>
+  <data name="DashboardNoCalls" xml:space="preserve"><value>没有符合该状态的调用</value></data>
+  <data name="DashboardCancel" xml:space="preserve"><value>取消</value></data>
+  <data name="DashboardDark" xml:space="preserve"><value>切换到深色模式</value></data>
+  <data name="DashboardLight" xml:space="preserve"><value>切换到浅色模式</value></data>
+  <data name="DashboardConfirm" xml:space="preserve"><value>确认操作</value></data>
+  <data name="DashboardResponseView" xml:space="preserve"><value>查看返回内容</value></data>
+  <data name="DashboardWorkerGone" xml:space="preserve"><value>该实例已从实例池移除。</value></data>
   <data name="DashboardAcquired" xml:space="preserve"><value>领用时间 {0}</value></data>
   <data name="DashboardActions" xml:space="preserve"><value>操作</value></data>
   <data name="DashboardCallCanceled" xml:space="preserve"><value>已取消</value></data>
@@ -37,25 +51,23 @@
   <data name="DashboardCallResponseLoading" xml:space="preserve"><value>正在读取返回内容…</value></data>
   <data name="DashboardCallResponseTruncated" xml:space="preserve"><value>返回内容过长，已截断至 16 KiB 以内。</value></data>
   <data name="DashboardCallSucceeded" xml:space="preserve"><value>成功</value></data>
-  <data name="DashboardCallSummary" xml:space="preserve"><value>已保留 {0} 条调用，最多 {1} 条</value></data>
+  <data name="DashboardCallSummary" xml:space="preserve"><value>已保留 {0} / {1} 条</value></data>
   <data name="DashboardCallTime" xml:space="preserve"><value>开始时间</value></data>
   <data name="DashboardCallUnknown" xml:space="preserve"><value>结果未知</value></data>
   <data name="DashboardCallUnverified" xml:space="preserve"><value>未取得跟踪数据</value></data>
-  <data name="DashboardReplTool" xml:space="preserve"><value>REPL 工具</value></data>
   <data name="DashboardReplTools" xml:space="preserve"><value>REPL 工具</value></data>
-  <data name="DashboardReplUsage" xml:space="preserve"><value>REPL 工具使用情况</value></data>
-  <data name="DashboardReplUsageEmpty" xml:space="preserve"><value>暂无已记录的工具调用</value></data>
-  <data name="DashboardToolInvocations" xml:space="preserve"><value>调用次数</value></data>
-  <data name="DashboardUsageSummary" xml:space="preserve"><value>serena_repl 调用 {2} 次。{1} 条日志中有 {0} 条取得了工具使用数据。</value></data>
+  <data name="DashboardReplUsage" xml:space="preserve"><value>REPL 工具用量</value></data>
+  <data name="DashboardReplUsageEmpty" xml:space="preserve"><value>暂无工具调用</value></data>
+  <data name="DashboardUsageSummary" xml:space="preserve"><value>{1} 条调用中有 {0} 条包含工具数据</value></data>
   <data name="DashboardActive" xml:space="preserve"><value>使用中</value></data>
-  <data name="DashboardClose" xml:space="preserve"><value>关闭详情</value></data>
+  <data name="DashboardClose" xml:space="preserve"><value>关闭</value></data>
   <data name="DashboardConfirmRecycle" xml:space="preserve"><value>回收实例 #{0}？</value></data>
   <data name="DashboardConfirmRelease" xml:space="preserve"><value>释放领用 #{0}？排队调用将取消。</value></data>
   <data name="DashboardConflict" xml:space="preserve"><value>仅可回收空闲实例。</value></data>
-  <data name="DashboardConnected" xml:space="preserve"><value>本机已连接</value></data>
+  <data name="DashboardConnected" xml:space="preserve"><value>已连接</value></data>
   <data name="DashboardConnecting" xml:space="preserve"><value>正在连接</value></data>
   <data name="DashboardEmpty" xml:space="preserve"><value>暂无实例</value></data>
-  <data name="DashboardEmptyHint" xml:space="preserve"><value>Agent 调用 acquire(workdir) 后，实例会显示在这里。</value></data>
+  <data name="DashboardEmptyHint" xml:space="preserve"><value>客户端调用 acquire(workdir) 后，实例会显示在这里。</value></data>
   <data name="DashboardFailed" xml:space="preserve"><value>连接失败</value></data>
   <data name="DashboardHttpError" xml:space="preserve"><value>请求失败（HTTP {0}）</value></data>
   <data name="DashboardIdle" xml:space="preserve"><value>空闲</value></data>
@@ -63,11 +75,11 @@
   <data name="DashboardLastError" xml:space="preserve"><value>最近错误</value></data>
   <data name="DashboardLastSync" xml:space="preserve"><value>最近同步</value></data>
   <data name="DashboardLease" xml:space="preserve"><value>领用 #{0}</value></data>
-  <data name="DashboardLeases" xml:space="preserve"><value>领用</value></data>
+  <data name="DashboardLeases" xml:space="preserve"><value>领用数</value></data>
   <data name="DashboardOpenFailed" xml:space="preserve"><value>无法打开 Serena Pool 管理页 {0}：{1}</value></data>
   <data name="DashboardPid" xml:space="preserve"><value>进程 PID</value></data>
   <data name="DashboardPool" xml:space="preserve"><value>实例池</value></data>
-  <data name="DashboardQueue" xml:space="preserve"><value>执行 / 排队</value></data>
+  <data name="DashboardQueue" xml:space="preserve"><value>执行中 / 排队中</value></data>
   <data name="DashboardRecycle" xml:space="preserve"><value>立即回收</value></data>
   <data name="DashboardRecycleAt" xml:space="preserve"><value>预计回收</value></data>
   <data name="DashboardRefresh" xml:space="preserve"><value>刷新</value></data>
@@ -75,7 +87,6 @@
   <data name="DashboardStarted" xml:space="preserve"><value>启动时间</value></data>
   <data name="DashboardStarting" xml:space="preserve"><value>启动中</value></data>
   <data name="DashboardStatus" xml:space="preserve"><value>状态</value></data>
-  <data name="DashboardSummary" xml:space="preserve"><value>{0} 个实例 · {1} 个领用</value></data>
   <data name="DashboardTitle" xml:space="preserve"><value>Serena Pool · 实例管理</value></data>
   <data name="DashboardView" xml:space="preserve"><value>查看详情</value></data>
   <data name="DashboardWorkdir" xml:space="preserve"><value>工作目录</value></data>

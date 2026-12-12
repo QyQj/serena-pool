@@ -68,7 +68,7 @@ try
     foreignHistory.Headers.Add("Origin", "http://example.org");
     using var blockedHistory = await dashboard.SendAsync(foreignHistory, ct);
     Check(blockedHistory.StatusCode == HttpStatusCode.Forbidden, "foreign origin cannot read call history");
-    foreach (var path in new[] { "/", "/app.js", "/app.css" })
+    foreach (var path in new[] { "/", "/app.js", "/table.js", "/app.css", "/icon.svg" })
         Check((await dashboard.GetStringAsync(path, ct)).Length > 0, $"embedded asset {path}");
 
     await CheckDashboardLocale(dashboard, "en-US", null, "en", "Worker pool", "Idle", ct);

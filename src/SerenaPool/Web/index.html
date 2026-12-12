@@ -4,61 +4,158 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{DashboardTitle}}</title>
+  <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/app.css">
-  <script src="/app.js?lang={{Language}}" defer></script>
+  <script src="/app.js?lang={{Language}}" type="module"></script>
 </head>
 <body>
-<header class="bar"><div class="shell bar-inner">
-  <a class="brand" href="/?lang={{Language}}"><span class="mark" aria-hidden="true">≋</span> Serena Pool</a>
-  <div class="bar-actions">
-    <span id="connection" class="connection">{{DashboardConnecting}}</span>
-    <a href="/?lang={{AlternateLanguage}}" lang="{{AlternateLanguage}}" hreflang="{{AlternateLanguage}}">{{AlternateLanguageLabel}}</a>
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="folder" viewBox="0 0 24 24">
+    <path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18"/>
+  </symbol>
+  <symbol id="server" viewBox="0 0 24 24">
+    <rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/>
+    <path d="M7 6.5h.1M7 17.5h.1"/>
+  </symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="terminal" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></symbol>
+  <symbol id="chart" viewBox="0 0 24 24"><path d="M4 4v16h17M9 15v-4m5 4V5m5 10V8"/></symbol>
+</svg>
+<header>
+  <div class="shell topbar">
+    <a class="brand" href="/?lang={{Language}}"><img src="/icon.svg" width="36" height="36" alt="">Serena Pool</a>
+    <span id="host" class="mono"></span>
+    <span id="connection" role="status">{{DashboardConnecting}}</span>
+    <a class="language" href="/?lang={{AlternateLanguage}}" lang="{{AlternateLanguage}}" hreflang="{{AlternateLanguage}}">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h12M9 3v2m3 0c-1 6-4 10-9 13m2-9c1 3 3 5 6 7m1 5 5-12 5 12m-8-4h6"/></svg>
+      {{AlternateLanguageLabel}}
+    </a>
+    <button id="theme" class="icon" aria-label="{{DashboardDark}}" type="button">
+      <svg class="moon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20.8 14A9 9 0 1 1 10 3.2 7.5 7.5 0 0 0 20.8 14Z"/></svg>
+      <svg class="sun" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19"/></svg>
+    </button>
   </div>
-</div></header>
+</header>
 <main class="shell">
-  <section aria-labelledby="pool-title">
-    <div class="heading"><div><h1 id="pool-title">{{DashboardPool}}</h1><p id="summary"></p></div>
-      <button id="refresh" type="button">{{DashboardRefresh}}</button>
+  <div class="heading">
+    <h1>{{DashboardOverview}}</h1>
+    <span class="sync">{{DashboardLastSync}} <time id="updated">—</time></span>
+    <button id="refresh" type="button">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20.5 10a8.7 8.7 0 0 0-15-4L3 9m0-6v6h6m-5.5 5a8.7 8.7 0 0 0 15 4l2.5-3m0 6v-6h-6"/></svg>
+      {{DashboardRefresh}}
+    </button>
+  </div>
+  <p id="notice" role="alert"></p>
+  <div class="overview">
+    <svg class="waves" viewBox="0 0 520 128" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="flow">
+          <stop stop-color="#4cbfff" stop-opacity="0"/><stop offset=".56" stop-color="#6bdfff"/>
+          <stop offset="1" stop-color="#a4ccff" stop-opacity=".45"/>
+        </linearGradient>
+        <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="white" opacity=".2"/></pattern>
+        <g id="strands" fill="none" stroke="url(#flow)">
+          <path d="M0 100C100 100 128 0 248 58S414 144 540 18"/>
+          <path d="M0 105C110 105 132 0 248 62S410 142 540 12"/>
+          <path d="M0 110C120 110 136 0 248 66S406 140 540 6"/>
+          <path d="M0 115C130 115 140 0 248 70S402 138 540 0"/>
+        </g>
+      </defs>
+      <rect x="192" width="328" height="128" fill="url(#dots)" opacity=".6"/>
+      <g opacity=".68">
+        <use href="#strands"/><use href="#strands" transform="translate(0 17) skewY(-3)"/>
+        <use href="#strands" transform="translate(0 34) skewY(-6)"/><use href="#strands" transform="translate(0 51) skewY(-9)"/>
+        <use href="#strands" transform="translate(0 68) skewY(-12)"/>
+      </g>
+      <g fill="none" stroke="url(#flow)">
+        <path d="M0 3C203 3 184 164 348 40S493 76 550 67"/>
+        <path d="M0 12C203 12 184 173 348 49S493 85 550 76" opacity=".55"/>
+        <path d="M0 21C203 21 184 182 348 58S493 94 550 85" opacity=".3"/>
+      </g>
+      <g fill="#e0fcff" stroke="#a2e7ff" stroke-opacity=".24" stroke-width="7">
+        <circle cx="348" cy="40" r="3.5"/><circle cx="248" cy="58" r="3"/><circle cx="467" cy="74" r="2.5"/>
+      </g>
+    </svg>
+    <dl>
+      <div><dt><svg aria-hidden="true"><use href="#server"/></svg>{{DashboardWorkers}}</dt><dd id="workers">—</dd></div>
+      <div><dt><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m10 13 4-4m-5 1 4-4a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0" transform="translate(1 -2)"/><path d="m15 14-4 4a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0" transform="translate(-1 2)"/></svg>{{DashboardLeases}}</dt><dd id="leases">—</dd></div>
+      <div><dt><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>{{DashboardRunning}}</dt><dd id="running">—</dd></div>
+      <div><dt><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>{{DashboardQueued}}</dt><dd id="queued">—</dd></div>
+    </dl>
+  </div>
+  <section class="panel pool" aria-labelledby="pool-title">
+    <div class="panel-head">
+      <h2 id="pool-title">{{DashboardPool}}</h2>
+      <label class="search">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
+        <input id="search" type="search" placeholder="{{DashboardSearch}}" aria-label="{{DashboardSearch}}">
+      </label>
     </div>
-    <div class="surface table-wrap" role="region" aria-labelledby="pool-title" tabindex="0">
-      <table><thead><tr><th scope="col">{{DashboardWorkdir}}</th><th scope="col">{{DashboardStatus}}</th><th scope="col">{{DashboardLeases}}</th><th scope="col">{{DashboardQueue}}</th><th scope="col">{{DashboardActions}}</th></tr></thead>
-        <tbody id="rows"></tbody></table>
-      <div id="empty" hidden><strong>{{DashboardEmpty}}</strong><p>{{DashboardEmptyHint}}</p></div>
-    </div>
-    <section id="detail" class="surface" hidden aria-labelledby="detail-title"></section>
-    <p class="foot">{{DashboardLastSync}} <time id="updated">—</time></p>
-  </section>
-  <section class="activity" aria-labelledby="calls-title">
-    <h2 id="calls-title">{{DashboardCallLog}}</h2>
-    <p id="call-summary"></p>
-    <div class="surface table-wrap" role="region" aria-labelledby="calls-title" tabindex="0">
+    <div class="table-wrap" role="region" aria-labelledby="pool-title" tabindex="0">
       <table>
-        <thead><tr><th scope="col">{{DashboardCallTime}}</th><th scope="col">{{DashboardWorkdir}}</th><th scope="col">{{DashboardCallLease}}</th><th scope="col">{{DashboardStatus}}</th><th scope="col">{{DashboardCallDuration}}</th><th scope="col">{{DashboardReplTools}}</th><th scope="col">{{DashboardCallResponse}}</th></tr></thead>
-        <tbody id="call-rows"></tbody>
+        <thead><tr><th scope="col">{{DashboardWorkdir}}</th><th scope="col">{{DashboardStatus}}</th><th scope="col">{{DashboardLeases}}</th><th scope="col">{{DashboardQueue}}</th><th scope="col">{{DashboardActions}}</th></tr></thead>
+        <tbody id="rows"></tbody>
       </table>
-      <p id="calls-empty" class="activity-empty" hidden>{{DashboardCallLogEmpty}}</p>
+      <div id="empty" class="empty" hidden>
+        <svg aria-hidden="true"><use href="#server"/></svg>
+        <strong>{{DashboardEmpty}}</strong><p>{{DashboardEmptyHint}}</p>
+      </div>
+      <p id="no-workers" class="empty" hidden>{{DashboardNoWorkers}}</p>
     </div>
   </section>
-  <section class="activity" aria-labelledby="usage-title">
-    <h2 id="usage-title">{{DashboardReplUsage}}</h2>
-    <p id="usage-summary"></p>
-    <div class="surface table-wrap" role="region" aria-labelledby="usage-title" tabindex="0">
-      <table>
-        <thead><tr><th scope="col">{{DashboardReplTool}}</th><th scope="col">{{DashboardToolInvocations}}</th></tr></thead>
-        <tbody id="usage-rows"></tbody>
-      </table>
-      <p id="usage-empty" class="activity-empty" hidden>{{DashboardReplUsageEmpty}}</p>
-    </div>
-  </section>
-  <dialog id="call-response" class="surface" aria-labelledby="call-response-title">
-    <div class="detail-head">
-      <h2 id="call-response-title">{{DashboardCallResponse}}</h2>
-      <form method="dialog"><button autofocus>{{DashboardClose}}</button></form>
-    </div>
-    <p id="call-response-status" role="status"></p>
-    <pre id="call-response-body" role="region" aria-labelledby="call-response-title" tabindex="0" hidden><code></code></pre>
-  </dialog>
-  <p id="notice" role="status" aria-live="polite"></p>
+  <div class="activity">
+    <section class="panel calls" aria-labelledby="calls-title">
+      <div class="panel-head">
+        <h2 id="calls-title">{{DashboardCallLog}}</h2>
+        <span id="call-summary"></span>
+        <select id="filter" aria-label="{{DashboardStatus}}">
+          <option value="">{{DashboardAllStates}}</option>
+        </select>
+      </div>
+      <div class="table-wrap" role="region" aria-labelledby="calls-title" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">{{DashboardCallTime}}</th><th scope="col">{{DashboardWorkdir}}</th><th scope="col">{{DashboardCallLease}}</th><th scope="col">{{DashboardStatus}}</th><th scope="col">{{DashboardCallDuration}}</th><th scope="col">{{DashboardReplTools}}</th><th scope="col">{{DashboardCallResponse}}</th></tr></thead>
+          <tbody id="call-rows"></tbody>
+        </table>
+        <p id="calls-empty" class="empty" hidden><svg aria-hidden="true"><use href="#terminal"/></svg>{{DashboardCallLogEmpty}}</p>
+        <p id="no-calls" class="empty" hidden>{{DashboardNoCalls}}</p>
+      </div>
+    </section>
+    <section class="panel usage" aria-labelledby="usage-title">
+      <div class="panel-head"><h2 id="usage-title">{{DashboardReplUsage}}</h2><svg aria-hidden="true"><use href="#chart"/></svg></div>
+      <div class="usage-body" role="region" aria-labelledby="usage-title" tabindex="0">
+        <div class="repl"><code>serena_repl</code><strong id="repl-count">—</strong></div>
+        <p id="usage-summary"></p>
+        <ol id="usage-rows"></ol>
+        <p id="usage-empty" class="empty" hidden><svg aria-hidden="true"><use href="#chart"/></svg>{{DashboardReplUsageEmpty}}</p>
+      </div>
+    </section>
+  </div>
 </main>
+<dialog id="detail" aria-labelledby="detail-title" closedby="any">
+  <div class="panel-head">
+    <h1 id="detail-title"></h1>
+    <form method="dialog"><button class="icon" aria-label="{{DashboardClose}}" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button></form>
+  </div>
+  <div id="detail-body"></div>
+  <p id="detail-error" role="alert"></p>
+</dialog>
+<dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="question">
+  <h1 id="confirm-title">{{DashboardConfirm}}</h1>
+  <p id="question"></p>
+  <form method="dialog">
+    <button value="cancel" autofocus>{{DashboardCancel}}</button>
+    <button value="confirm" id="proceed" class="danger"></button>
+  </form>
+</dialog>
+<dialog id="call-response" aria-labelledby="call-response-title" closedby="any">
+  <div class="panel-head">
+    <h1 id="call-response-title">{{DashboardCallResponse}}</h1>
+    <form method="dialog"><button class="icon" aria-label="{{DashboardClose}}" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button></form>
+  </div>
+  <p id="call-response-status" role="status"></p>
+  <pre id="call-response-body" role="region" aria-labelledby="call-response-title" tabindex="0" hidden><code></code></pre>
+</dialog>
 </body>
 </html>
