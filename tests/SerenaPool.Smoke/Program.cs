@@ -9,6 +9,7 @@ using ModelContextProtocol.Protocol;
 if (args is not [var scratchRoot] || !Path.IsPathFullyQualified(scratchRoot) || !Directory.Exists(scratchRoot))
     throw new ArgumentException("请传入一个已存在的临时目录绝对路径。");
 var sandbox = Directory.CreateDirectory(Path.Combine(scratchRoot, $"serena-pool-test-{Guid.NewGuid():N}")).FullName;
+const string agentSession = "smoke-agent-session";
 var primary = Path.Combine(sandbox, "主工作区");
 var secondary = Path.Combine(sandbox, "worktree");
 var app = Path.GetFullPath("src/SerenaPool");
@@ -92,24 +93,16 @@ try
     await using var pipeClient = await Connect();
     var tools = await client.ListToolsAsync(cancellationToken: ct);
     Check(tools.Select(t => t.Name).Order().SequenceEqual(new[] { "acquire", "call", "list" }), "MCP tools");
-    Check(tools.Single(t => t.Name == "acquire").ProtocolTool.Description?.Contains("领用") == true,
-        "MCP descriptions follow the pool language");
+    var acquireTool = tools.Single(t => t.Name == "acquire").ProtocolTool;
+    Check(acquireTool.Description?.Contains("领用") == true, "MCP descriptions follow the pool language");
+    Check(acquireTool.InputSchema.GetProperty("required").EnumerateArray().Any(p => p.GetString() == "session_id") &&
+        acquireTool.InputSchema.GetProperty("properties").GetProperty("session_id").GetProperty("description")
+            .GetString()?.Contains("会话") == true, "acquire requires and describes the agent session ID");
     string[] titles = ["SerenaPool Acquire", "SerenaPool Call", "SerenaPool List"];
     Check(tools.Select(t => t.ProtocolTool.Title).Order().SequenceEqual(titles), "stdio tool titles");
 
     async Task<CallToolResult> Tool(string name, params (string, object?)[] arguments) =>
         await client.CallToolAsync(name, arguments.ToDictionary(pair => pair.Item1, pair => pair.Item2), cancellationToken: ct);
-    static string Text(CallToolResult result) => string.Join("\n", result.Content.OfType<TextContentBlock>().Select(c => c.Text));
-    async Task<string> Acquire(string dir)
-    {
-        var result = await Tool("acquire", ("workdir", dir));
-        Check(result.IsError != true, Text(result));
-        var acquisition = JsonNode.Parse(Text(result))!;
-        var instructions = (string?)acquisition["instructions"];
-        Check(!string.IsNullOrWhiteSpace(instructions) && !instructions.Contains("<session>"),
-            "acquire returns Serena instructions with the backend session tag removed");
-        return acquisition["instance_id"]!.GetValue<string>();
-    }
     Task<CallToolResult> Call(string id, string code) => Tool("call", ("instance_id", id), ("code", code));
     async Task<JsonArray> Snapshot() => JsonNode.Parse(await dashboard.GetStringAsync("/api/workers", ct))!.AsArray();
     async Task WaitUntil(Func<Task<bool>> predicate)
@@ -122,7 +115,15 @@ try
         }
     }
 
-    var ids = await Task.WhenAll(Acquire(primary), Acquire(primary), Acquire(secondary));
+    Check((await Tool("acquire", ("workdir", primary))).IsError == true &&
+        (await Tool("acquire", ("workdir", primary), ("session_id", " "))).IsError == true &&
+        (await Tool("acquire", ("workdir", "relative"), ("session_id", agentSession))).IsError == true &&
+        (await Snapshot()).Count == 0, "invalid acquisitions fail before creating a worker");
+    var acquired = await Task.WhenAll(Acquire(client, primary, agentSession, ct),
+        Acquire(client, primary, agentSession, ct), Acquire(pipeClient, secondary, agentSession, ct));
+    var ids = acquired.Select(a => a.Id).ToArray();
+    Check(acquired.Count(a => a.HasInstructions) == 1 && ids.Distinct().Count() == ids.Length,
+        "one successful acquire sends instructions across concurrent clients and worktrees, with distinct leases");
     const string dashboardUrl = "s.get_enabled_methods()[0].get_implementation_().__self__._agent.get_dashboard_url()";
     Check(Text(await Call(ids[0], $"str({dashboardUrl} is None)")) == "True", "Serena dashboard is off by default");
     var third = ids[2];
@@ -133,14 +134,16 @@ try
     Check(busyRecycle.StatusCode == HttpStatusCode.Conflict, "dashboard cannot recycle a worker with active leases");
     primary = (string)main["workdir"]!;
     secondary = (string)all.Single(w => w != main)!["workdir"]!;
-    Check(main["leases"]!.AsArray().Count == 2 && !Text(await Tool("list")).Contains(ids[0]), "shared process, private handles");
+    var listed = Text(await Tool("list"));
+    Check(main["leases"]!.AsArray().Count == 2 && !listed.Contains(ids[0]) &&
+        !listed.Contains(agentSession) && !all.ToJsonString().Contains(agentSession), "shared process, private IDs");
     var fromStdio = await pipeClient.CallToolAsync("call", new Dictionary<string, object?>
         { ["instance_id"] = ids[0], ["code"] = "marker = 731\nmarker" }, cancellationToken: ct);
     Check(fromStdio.IsError != true && Text(fromStdio).Contains("731"), "a second stdio client can use the same lease");
     Check(Text(await Call(ids[1], "'independent' if 'marker' not in globals() else 'contaminated'")).Contains("independent"), "independent namespace");
     // Serena's default registry evicts the oldest of 100 sessions, including live leases.
     for (var i = 0; i < 100; i++)
-        await Acquire(primary);
+        Check(!(await Acquire(client, primary, agentSession, ct)).HasInstructions, "repeat acquisitions omit the instructions field");
     Check(Text(await Call(ids[0], "marker")) == "731", "long lease retains its namespace across 100 additional leases");
     var duringRestart = Call(ids[0], "import time\ntime.sleep(2)\nmarker");
     await WaitUntil(async () => (await Snapshot()).Any(w => (bool)w!["running"]!));
@@ -218,7 +221,9 @@ try
         "facade calls are observed in both worktrees");
     Console.WriteLine("Passed: MCP access, process reuse, private sessions, both worktree symbol lookups.");
 
-    var dashboardLease = await Acquire(primary);
+    const string otherSession = "smoke-other-agent";
+    var (dashboardLease, receivedInstructions) = await Acquire(client, primary, otherSession, ct);
+    Check(receivedInstructions, "a different agent receives instructions on a warm worker");
     var leases = (await Snapshot()).Single(w => (string?)w!["workdir"] == primary)!["leases"]!.AsArray();
     var releasePath = "/api/leases/" + leases.Max(lease => (long)lease!["number"]!);
     using var foreignRelease = new HttpRequestMessage(HttpMethod.Delete, releasePath);
@@ -243,7 +248,8 @@ try
     Check((await Call(dashboardLease, "1")).IsError == true && Text(await Call(ids[0], "marker")) == "731",
         "dashboard release invalidates only the selected lease");
 
-    var doomed = await Acquire(primary);
+    var (doomed, repeatedInstructions) = await Acquire(client, primary, otherSession, ct);
+    Check(!repeatedInstructions, "releasing a lease does not reset the agent's instructions");
     var interrupted = Call(doomed, "import time\ntime.sleep(30)\n'finished'");
     await WaitUntil(async () => (await Snapshot()).Any(w => (string?)w!["workdir"] == primary && (bool)w["running"]!));
     var worker = (await Snapshot()).Single(w => (string?)w!["workdir"] == primary)!;
@@ -311,6 +317,27 @@ finally
 static void Check(bool condition, string message)
 {
     if (!condition) throw new InvalidOperationException(message);
+}
+
+static string Text(CallToolResult result) => string.Join("\n", result.Content.OfType<TextContentBlock>().Select(c => c.Text));
+
+static async Task<(string Id, bool HasInstructions)> Acquire(McpClient client, string dir, string sessionId, CancellationToken ct)
+{
+    var result = await client.CallToolAsync("acquire", new Dictionary<string, object?>
+        { ["workdir"] = dir, ["session_id"] = sessionId }, cancellationToken: ct);
+    var text = Text(result);
+    Check(result.IsError != true, text);
+    var acquisition = JsonNode.Parse(text)!.AsObject();
+    Check(!text.Contains(sessionId) && !string.IsNullOrWhiteSpace((string?)acquisition["workdir"]),
+        "acquire returns the workdir without echoing the agent session ID");
+    var included = acquisition.TryGetPropertyValue("instructions", out var value);
+    if (included)
+    {
+        var instructions = (string?)value;
+        Check(!string.IsNullOrWhiteSpace(instructions) && !instructions.Contains("<session>"),
+            "instructions are nonempty and omit the backend session tag");
+    }
+    return (acquisition["instance_id"]!.GetValue<string>(), included);
 }
 
 static async Task CheckDashboardLocale(HttpClient http, string acceptLanguage, string? requested, string language,
@@ -399,6 +426,7 @@ static async Task CheckCodexSetup(string binary, string sandbox, CancellationTok
     await File.WriteAllTextAsync(config, existingParent, ct);
     var skillPath = Path.Combine(home, ".agents", "skills", "serena-pool", "SKILL.md");
     var skill = await File.ReadAllTextAsync(skillPath, ct);
+    Check(skill.Contains("acquire(workdir, session_id)"), "setup installs the session-aware skill");
     await File.WriteAllTextAsync(skillPath, "locally edited skill", ct);
     var mcpOnly = await RunSetup("--mcp-only", "codex");
     var appended = await File.ReadAllTextAsync(config, ct);
@@ -452,10 +480,9 @@ static async Task CheckColdStdio(string binary, string sandbox, string project, 
             Check(conflictingCore.ExitCode != 0 && (await conflictingCore.StandardError.ReadToEndAsync(ct)).Contains("migrate a standalone core"),
                 "supervision protects an existing standalone core and explains migration");
             await CheckConnectOnlyUnavailable(binary, sandbox, url, ct);
-            var acquired = await first.CallToolAsync("acquire", new Dictionary<string, object?> { ["workdir"] = project }, cancellationToken: ct);
-            var text = acquired.Content.OfType<TextContentBlock>().Single().Text;
-            Check(acquired.IsError != true, text);
-            id = (string)JsonNode.Parse(text)!["instance_id"]!;
+            var lease = await Acquire(first, project, agentSession, ct);
+            Check(lease.HasInstructions, "a new pool core sends instructions again");
+            id = lease.Id;
             var result = await first.CallToolAsync("call", new Dictionary<string, object?>
             {
                 ["instance_id"] = id,
@@ -497,6 +524,9 @@ static async Task CheckColdStdio(string binary, string sandbox, string project, 
         request["code"] = "1";
         var expired = await second.CallToolAsync("call", request, cancellationToken: ct);
         Check(expired.IsError == true, "idle lease and worker are recycled while a stdio client is connected");
+        var replacement = await Acquire(second, project, agentSession, ct);
+        Check(!replacement.HasInstructions && replacement.Id != id,
+            "a recycled worker issues a fresh lease without resending the agent's instructions");
     }
 
     using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);

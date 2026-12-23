@@ -7,7 +7,7 @@ Serena Pool 让同一台电脑上的多个 MCP 客户端和编码 Agent 共用 [
 ## 核心特性
 
 - **按工作目录 / worktree 复用进程**：将 `workdir` 规范化为物理绝对路径（自动解析符号链接与目录联接），同一仓库的多个客户端共用同一个预热好的 Serena 与语言服务器进程，不同 Git worktree 并行运行、互不干扰。
-- **隔离的 REPL 会话（领用 / Lease）**：每次调用 `acquire(workdir)` 都会在 Serena 中开启独立的 REPL 会话并返回私有 `instance_id`，各 Agent 的 Python 变量命名空间相互隔离，同时避免重复启动语言服务器。同一实例上的其他 Agent 可独立领用，各自的变量在领用有效期内保留。
+- **隔离的 REPL 会话（领用 / Lease）**。每次调用 `acquire(workdir, session_id)` 都会获得私有的 `instance_id` 和独立的 Python 变量空间。同一 Agent 会话跨工作目录领用也只会收到一次 Serena 指引。
 - **同目录串行调度**：发往同一项目目录的调用通过实例内互斥门控排队顺序执行，防止并发操作 REPL 或 LSP 状态产生冲突。
 - **多客户端共享 stdio 实例池**。每个客户端经独立的桥接进程和本机命名管道连接共享核心。
 - **支持 7 种客户端**：`serena-pool setup` 可按需安装配套 Skill、注册 MCP，或输出 stdio MCP JSON 交给 Moor 等网关托管。
@@ -31,7 +31,7 @@ MCP 客户端 ── stdio ── 桥接器 ── MCP 管道 ──┐
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) 或更新版本（已包含 ASP.NET Core 10 运行时）。
 - 支持 REPL 接口的 [Serena](https://github.com/oraios/serena)（需支持 `--agent-interface repl`，提供 `initial_instructions` 与 `serena_repl`）。
-- Serena Pool 在工作进程启动时读取 `serena_repl` 声明的必填会话参数。Serena 2.0.0 使用 `session_id`，Serena 2.1.0 使用 `session`。MCP 客户端通过 `instance_id` 传递 Pool 的领用 ID。
+- 工作进程从 Serena 的 `serena_repl` 声明中读取内部会话参数（Serena 2.0.0 使用 `session_id`，2.1.0 使用 `session`）。Pool 独立管理这个参数，Agent 只需提供自己的 `session_id`，并保存每次领用返回的 `instance_id`。
 - Serena 工作进程必须支持 MCP `2026-07-28`。实例池最多等待两分钟接收 `server/discover` 响应。发现超时或工作进程要求旧版 `initialize` 握手时，实例池直接报错。
 - 注册或导出 MCP 配置需要安装 `serena`（Windows 上为 `serena.exe`）。`setup` 会搜索 `PATH` 和用户安装目录，也可通过 `Pool__Executable` 显式指定可执行文件或所在目录。
 
@@ -61,13 +61,13 @@ serena-pool setup codex
 
 ### 升级
 
-从旧版本升级时，用 `0.5.0` 为已配置的客户端重新执行 `setup`。以 Codex 为例：
+`0.6.0` 起，调用 `acquire` 必须传入 `session_id`。请同时更新核心、自定义客户端和配套 Skill。以 Codex 为例，运行以下命令。
 
 ```sh
-dotnet tool exec SerenaPool@0.5.0 -- setup codex
+dotnet tool exec SerenaPool@0.6.0 -- setup codex
 ```
 
-已安装的客户端如果共用同一份 skill，请在同一条命令里一起更新，例如 `setup codex cursor`。习惯使用全局命令时，先运行 `dotnet tool update --global SerenaPool --version 0.5.0`，再执行 `serena-pool setup codex`。
+已安装的客户端如果共用同一份 skill，请在同一条命令里一起更新，例如 `setup codex cursor`。习惯使用全局命令时，先运行 `dotnet tool update --global SerenaPool --version 0.6.0`，再执行 `serena-pool setup codex`。
 
 关闭连接旧共享池的客户端。等领用超时、旧核心退出后，再开启新会话。仅升级全局工具不会修改客户端里固定的版本。
 
@@ -153,10 +153,12 @@ serena-pool --help
 | MCP 工具 | 用法说明 |
 | --- | --- |
 | `list()` | 只读查看当前所有实例（`number`、`workdir`、`pid`、`state`、`started`、`recycleAt`、`running`、`queued`、`lastError`）以及公开的领用编号，不会泄露私有的 `instance_id`。 |
-| `acquire(workdir)` | 传入已存在的项目或 worktree 绝对路径，按需启动对应实例，成功时返回 `{ instance_id, workdir, instructions }`。即使复用已运行的实例，也会带上 Serena 的 `initial_instructions` 文本。每个 Agent/会话应独立领用并妥善保存各自的 `instance_id`。 |
+| `acquire(workdir, session_id)` | 传入已存在的工作目录绝对路径和当前 Agent 的非空会话 ID。首次成功领用返回 `{ instance_id, workdir, instructions }`，同一会话再次领用只返回 `{ instance_id, workdir }`。 |
 | `call(instance_id, code)` | 在领用的 Serena REPL 会话中执行 Python 代码，变量在同一领用周期内持久保留。通过 `s.lsp` 调用符号分析，通过 `s.info(...)` 查看 API 签名。 |
 
-在 `call(instance_id, code)` 中运行 Serena REPL 代码示例：
+同一 Agent 在同一对话中始终使用同一个 `session_id`，包括切换工作目录和重连时。不同对话、不同子 Agent 各用独立 ID。宿主未提供独立 ID 时，为该 Agent 会话生成一次 UUID 并复用。核心只在内存中记录这些 ID，核心重启后会再次发送指引。收到 `instructions` 时请阅读。
+
+请妥善保管每个工作目录的私有 `instance_id`，后续用它调用 `call`。以下示例展示可在 REPL 中运行的代码。
 
 ```python
 # 查询可用的 Serena LSP 接口签名
@@ -173,7 +175,7 @@ symbols = s.lsp.find_symbol(
 symbols
 ```
 
-若领用超时失效或底层 Serena 实例重启，需要重新调用 `acquire(workdir)` 并阅读新返回的 `instructions`（旧会话中的 REPL 变量会随原会话一并销毁）。
+领用过期或底层 Serena 实例重启后，请用原来的 `session_id` 重新领用，再用新返回的 `instance_id` 调用 `call`。原 REPL 变量会随旧领用失效。
 
 ### Web 管理页
 
@@ -234,13 +236,13 @@ dotnet build SerenaPool.slnx -c Release
 dotnet pack src/SerenaPool -c Release
 
 # 验证本地打包产物
-dotnet tool exec SerenaPool@0.5.0 --source src/SerenaPool/bin/Release -- --help
+dotnet tool exec SerenaPool@0.6.0 --source src/SerenaPool/bin/Release -- --help
 
 # 使用真实 Serena 与临时目录运行端到端冒烟测试
 dotnet run --project tests/SerenaPool.Smoke -c Release -- "<可写临时目录的绝对路径>"
 ```
 
-冒烟测试会在指定目录中创建临时 Git worktree 与独立的 `SERENA_HOME`，使用真实 Serena 与语言服务器验证管理后台独立重启、`stdio` 访问、会话命名空间隔离、排队调用取消、Web 管理接口、实例崩溃隔离、子进程树清理及自动空闲退出。
+冒烟测试会在指定目录中创建临时 Git worktree 与独立的 `SERENA_HOME`，使用真实 Serena 与语言服务器验证管理后台独立重启、`stdio` 访问、同一会话并发领用只返回一次指引、会话命名空间隔离、排队调用取消、Web 管理接口、实例崩溃隔离、子进程树清理及自动空闲退出。
 
 也可发布依赖系统 .NET 运行时的单文件可执行程序（将 `win-x64` 替换为 `linux-x64`、`linux-arm64`、`osx-x64` 或 `osx-arm64` 可生成其他平台版本）：
 

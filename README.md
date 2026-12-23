@@ -7,7 +7,7 @@ Serena Pool lets multiple local MCP clients and coding agents share [Serena](htt
 ## Features
 
 - **One worker per checkout / worktree**: Resolves `workdir` to its canonical physical path (including symlinks and junctions), so clients targeting the same repository reuse one warm Serena and language server process while separate Git worktrees run concurrently.
-- **Isolated REPL sessions (`leases`)**: Every `acquire(workdir)` opens a separate Serena REPL session with a private `instance_id`, keeping Python variables isolated per agent without duplicating language servers. Variables persist for the lifetime of the lease while other agents open their own leases on the same worker.
+- **Isolated REPL sessions (leases)**. Each `acquire(workdir, session_id)` creates a private `instance_id` and an independent Python namespace. The pool sends the Serena instructions only once per agent session, even across worktrees.
 - **Serialized per-worker execution**: Calls targeting the same directory are queued and executed sequentially through a per-worker gate, preventing concurrent REPL or LSP state collisions.
 - **Shared `stdio` pool**. Each client has its own bridge to the shared core over a local named pipe.
 - **Setup for 7 clients**: `serena-pool setup` can install the companion skill, register the MCP server, or print stdio MCP JSON for a gateway such as Moor.
@@ -31,7 +31,7 @@ Browser ── HTTP ── Dashboard ── Admin pipe ──┘
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or newer (includes the ASP.NET Core 10 runtime).
 - [Serena](https://github.com/oraios/serena) with REPL interface support (`--agent-interface repl`, exposing `initial_instructions` and `serena_repl`).
-- Serena Pool reads the required session parameter from the `serena_repl` schema at worker startup. Serena 2.0.0 declares `session_id` and Serena 2.1.0 declares `session`. MCP clients pass the Pool lease as `instance_id`.
+- The worker reads the internal `serena_repl` session parameter from Serena's schema (`session_id` in Serena 2.0.0 and `session` in 2.1.0). The pool manages this value separately from the agent's `session_id` and the lease's `instance_id`.
 - Serena workers must support MCP `2026-07-28`. The pool waits up to two minutes for `server/discover` and reports an error if discovery times out or the worker requires the legacy `initialize` handshake.
 - Install `serena` (`serena.exe` on Windows) to register or export MCP configuration. `setup` checks `PATH` and user installation directories, or accepts `Pool__Executable` as an explicit executable path or containing directory.
 
@@ -61,13 +61,13 @@ serena-pool setup codex
 
 ### Upgrading
 
-To upgrade from an earlier version, run `setup` from `0.5.0` for each configured client. For Codex:
+Version `0.6.0` requires `session_id` on every `acquire`. Update custom clients and the companion skill together with the core. For Codex, run the following command.
 
 ```sh
-dotnet tool exec SerenaPool@0.5.0 -- setup codex
+dotnet tool exec SerenaPool@0.6.0 -- setup codex
 ```
 
-Include all installed clients that share the same skill directory in the same command, for example `setup codex cursor`. If you prefer using the global command, first run `dotnet tool update --global SerenaPool --version 0.5.0`, then run `serena-pool setup codex`.
+Include all installed clients that share the same skill directory in the same command, for example `setup codex cursor`. If you prefer using the global command, first run `dotnet tool update --global SerenaPool --version 0.6.0`, then run `serena-pool setup codex`.
 
 Close clients connected to the old shared pool. After its leases expire and the old core exits, start a new client session. Updating the installed command alone does not change the pinned client configurations. Migrate clients configured with an HTTP `/mcp` URL to stdio.
 
@@ -151,10 +151,12 @@ Clients that display MCP tool titles show names such as `SerenaPool Acquire`. Th
 | MCP Tool | Description |
 | --- | --- |
 | `list()` | Read-only snapshot of workers (`number`, `workdir`, `pid`, `state`, `started`, `recycleAt`, `running`, `queued`, `lastError`) and public lease numbers (never exposes private `instance_id`s). |
-| `acquire(workdir)` | Takes an existing absolute project or worktree path, ensures a worker is running for that directory, and returns `{ instance_id, workdir, instructions }` on success, including Serena's `initial_instructions` text even for a warm worker. Keep `instance_id` private per agent/session. |
+| `acquire(workdir, session_id)` | Pass an existing absolute directory and your agent's nonempty session ID. The first successful acquisition returns `{ instance_id, workdir, instructions }`. Later acquisitions in that session return only `{ instance_id, workdir }`. |
 | `call(instance_id, code)` | Runs Python code inside the acquired Serena REPL session. Variables persist within the lease. Use `s.lsp` for symbol operations and `s.info(...)` for API signatures. |
 
-Example REPL calls inside `call(instance_id, code)`:
+Reuse the same `session_id` across turns, worktrees and reconnects. Give each chat and sub-agent its own ID. If the host provides none, generate a UUID once per agent session. The running core remembers IDs in memory only. Read `instructions` whenever present, including after a core restart.
+
+Keep each `instance_id` private and reuse it with `call` for that worktree. The examples below run in the acquired REPL.
 
 ```python
 # Inspect available Serena LSP signatures
@@ -171,7 +173,7 @@ symbols = s.lsp.find_symbol(
 symbols
 ```
 
-If a lease expires or its worker restarts, call `acquire(workdir)` again and read the returned `instructions` before making further calls (previous REPL variables are lost with the old session).
+If a lease expires or its worker restarts, acquire again with the same `session_id`. Use the new `instance_id` for `call`. The old REPL variables are gone.
 
 ### Web Dashboard
 
@@ -226,13 +228,13 @@ dotnet build SerenaPool.slnx -c Release
 dotnet pack src/SerenaPool -c Release
 
 # Verify the locally packed tool
-dotnet tool exec SerenaPool@0.5.0 --source src/SerenaPool/bin/Release -- --help
+dotnet tool exec SerenaPool@0.6.0 --source src/SerenaPool/bin/Release -- --help
 
 # Run the end-to-end smoke test against a writable temporary directory
 dotnet run --project tests/SerenaPool.Smoke -c Release -- "<absolute-path-to-writable-temp-dir>"
 ```
 
-The smoke test creates temporary Git worktrees and an isolated `SERENA_HOME` inside the directory you pass, then verifies real Serena language servers, independent dashboard restart, `stdio` access, lease isolation, queued call cancellation, dashboard APIs, worker crash isolation, process-tree cleanup, and automatic idle shutdown.
+The smoke test creates temporary Git worktrees and an isolated `SERENA_HOME` inside the directory you pass, then verifies real Serena language servers, independent dashboard restart, `stdio` access, one-time instructions across concurrent acquisitions, lease isolation, queued call cancellation, dashboard APIs, worker crash isolation, process-tree cleanup, and automatic idle shutdown.
 
 To publish a framework-dependent single-file executable (replace `win-x64` with `linux-x64`, `linux-arm64`, `osx-x64`, or `osx-arm64`):
 

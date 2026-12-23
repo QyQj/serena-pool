@@ -8,14 +8,14 @@ description: Mandatory workflow for code exploration, symbol navigation (definit
 First inspect the MCP tools available in this session and locate the three tools published by Serena Pool (`acquire`, `call`, `list`; names may be prefixed by the host). If the server is unavailable, fall back to the existing code search and editing workflow.
 
 ## 1. Lease Lifecycle
-- Reuse the same private `instance_id` across turns in the same chat, for the same agent and worktree. Use separate leases for different chats, agents (including sub-agents), and worktrees.
-- **Keep the lease at a turn boundary by default.** A final reply, progress report, or wait for user input does not end the task. Follow-up questions about the same incident or deliverable belong to the same task. For example, answering why frames arrive late during a stutter investigation leaves the lease available for the next question.
-- Before acquiring, look up the current worktree's `instance_id` in your earlier `acquire` result or private agent session state. If you can recover it, use it in `call(instance_id, code)` for the work at hand.
-- With Codex `functions.exec`, include `instance_id` and `workdir` in the result returned to the current agent. `store` and `load` can lose their state across turns. Keep the ID in the agent's tool context and out of user-facing replies, shared files, and other agents' context.
-- Call `acquire(workdir)` when there is no recoverable ID or the old lease is invalid. Pass the absolute path, verify the returned `workdir`, and read `instructions`. If the path does not match, acquire again for the intended directory before using `call`.
+- Use your own stable agent session ID as `session_id` across turns, worktrees and reconnects. In Codex, use `CODEX_THREAD_ID` or `CODEX_SESSION_ID` when it identifies this agent. If no agent-specific ID is available, generate a private UUID once and reuse it. Each chat and sub-agent needs its own ID.
+- Reuse the private `instance_id` for the same agent, chat and worktree. Look it up in earlier tool results or private session state before acquiring. Keep it across replies and waits for user input.
+- When no valid lease is available, call `acquire(workdir, session_id)` with an absolute path. Verify the returned `workdir` before using `call(instance_id, code)`. If it differs, acquire for the intended directory.
+- Read `instructions` whenever present. Only the first successful acquisition per `session_id` in a running pool core includes them, even across worktrees. An omitted field is expected. Each acquisition still opens an independent REPL.
+- In Codex `functions.exec`, return `instance_id` and `workdir` to the current agent. Retain any generated `session_id` there too. `store` and `load` can lose state across turns. Keep both IDs out of user-facing replies, shared files and other agents' context.
 - Idle leases expire automatically via `Pool__LeaseTimeout` (default 1 hour). Queued or running calls keep their lease active. Workers without leases or pending calls recycle after `Pool__IdleTimeout` (default 10 minutes).
 - Call `list()` only when queued, timed out, or troubleshooting occupancy. It shows public lease numbers only.
-- If the lease expires, its worker restarts, or `call` reports that the lease is invalid, acquire a new lease and read the returned `instructions`. The old REPL variables are gone. Check file state before retrying any write that might have completed.
+- If a lease expires, its worker restarts or `call` reports an invalid lease, reacquire with the same `session_id`. Use the new `instance_id`. The old REPL variables are gone. Check file state before retrying any write that might have completed.
 
 ## 2. Semantic Queries (`s.lsp`)
 - Assume LSP is available for standard codebases (C#, C/C++, TypeScript/JavaScript, Python, Go, Rust, Java, etc.) unless `acquire` or `s.lsp` reports otherwise.

@@ -11,7 +11,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>serena-pool</ToolCommandName>
     <PackageId>SerenaPool</PackageId>
-    <VersionPrefix>0.5.0</VersionPrefix>
+    <VersionPrefix>0.6.0</VersionPrefix>
     <Version Condition="'$(PackageVersion)' != ''">$(PackageVersion)</Version>
     <PackageType>DotnetTool;McpServer</PackageType>
     <Authors>Ejy Chien</Authors>
@@ -26,7 +26,7 @@
     <RepositoryType>git</RepositoryType>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <DebugType>embedded</DebugType>
-    <PackageReleaseNotes>Redesigned the dashboard with live pool totals, directory search, call status filters, ranked REPL tool usage, and light and dark themes. Updated the browser, Windows tray, and package icons.</PackageReleaseNotes>
+    <PackageReleaseNotes>Acquire now requires the agent's session_id. The first successful acquisition per session and pool core includes Serena instructions. Later acquisitions return only instance_id and workdir. Update the companion skill and any custom clients with the core.</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

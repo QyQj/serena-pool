@@ -4,7 +4,7 @@
   <resheader name="version"><value>2.0</value></resheader>
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
-  <data name="AcquireToolDescription" xml:space="preserve"><value>Acquire a fresh Serena REPL session for an absolute checkout directory. Keep instance_id private, read the returned Serena instructions and use call.</value></data>
+  <data name="AcquireToolDescription" xml:space="preserve"><value>Acquire a fresh Serena REPL lease. Keep instance_id private for call. Read instructions on the first successful acquire per session_id.</value></data>
   <data name="BackupLine" xml:space="preserve"><value>  Backup      {0}</value></data>
   <data name="BackupRetained" xml:space="preserve"><value>The original configuration backup is at {0}</value></data>
   <data name="BridgeStartupHint" xml:space="preserve"><value>Check the background process environment or try another port with --urls.</value></data>
@@ -67,7 +67,7 @@
   <data name="DashboardConnected" xml:space="preserve"><value>Connected</value></data>
   <data name="DashboardConnecting" xml:space="preserve"><value>Connecting</value></data>
   <data name="DashboardEmpty" xml:space="preserve"><value>No workers yet</value></data>
-  <data name="DashboardEmptyHint" xml:space="preserve"><value>Workers appear when a client runs acquire(workdir).</value></data>
+  <data name="DashboardEmptyHint" xml:space="preserve"><value>Workers appear when a client runs acquire(workdir, session_id).</value></data>
   <data name="DashboardFailed" xml:space="preserve"><value>Connection failed</value></data>
   <data name="DashboardHttpError" xml:space="preserve"><value>Request failed (HTTP {0}).</value></data>
   <data name="DashboardIdle" xml:space="preserve"><value>Idle</value></data>
@@ -96,6 +96,7 @@
   <data name="DotnetNotFound" xml:space="preserve"><value>{0} is not on PATH. Install the .NET SDK.</value></data>
   <data name="DotnetRequired" xml:space="preserve"><value>.NET SDK 10 or later is required: {0}.</value></data>
   <data name="EmptyCode" xml:space="preserve"><value>code must not be empty.</value></data>
+  <data name="EmptySessionId" xml:space="preserve"><value>session_id must not be empty.</value></data>
   <data name="ExpiredLease" xml:space="preserve"><value>The lease has expired. Call acquire again.</value></data>
   <data name="ExternalMcpEntry" xml:space="preserve"><value>{0} ({1}) already has an external MCP entry with the same name</value></data>
   <data name="FailedWorker" xml:space="preserve"><value>The Serena worker is unavailable. Call acquire again.</value></data>
@@ -156,6 +157,7 @@
   <data name="TomlTableRequired" xml:space="preserve"><value>The TOML entry {0} must be a table.</value></data>
   <data name="ToolCode" xml:space="preserve"><value>Serena Python REPL code</value></data>
   <data name="ToolInstanceId" xml:space="preserve"><value>Private ID returned by acquire</value></data>
+  <data name="ToolSessionId" xml:space="preserve"><value>Your stable agent session ID. Reuse it across worktrees and retries. Use a distinct ID for each chat and sub-agent.</value></data>
   <data name="ToolWorkdir" xml:space="preserve"><value>Absolute path of the project or worktree</value></data>
   <data name="TrayCallbackFailed" xml:space="preserve"><value>Cannot register the tray window message handler.</value></data>
   <data name="TrayIconRejected" xml:space="preserve"><value>The Windows notification area did not accept the tray icon.</value></data>

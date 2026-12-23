@@ -4,7 +4,6 @@ using ModelContextProtocol.Protocol;
 
 namespace SerenaPool;
 
-internal sealed record Acquisition(string instance_id, string workdir, string instructions);
 internal sealed record LeaseView(long Number, DateTimeOffset Acquired, DateTimeOffset LastActivity);
 internal sealed record WorkerView(long Number, string Workdir, int? Pid, string State, DateTimeOffset Started,
     DateTimeOffset? RecycleAt, bool Running, int Queued, string? LastError, LeaseView[] Leases);
@@ -51,6 +50,7 @@ internal sealed class InstancePool(PoolSettings settings, IHostApplicationLifeti
     private readonly Lock sync = new();
     private readonly Dictionary<string, Worker> workers = new(PoolSettings.PathComparer);
     private readonly Dictionary<Guid, Lease> leases = [];
+    private readonly HashSet<string> instructedAgentSessions = new(StringComparer.Ordinal);
     private readonly Queue<(CallLog Log, CallResponse? Response)> calls = new(CallHistoryCapacity);
     private long nextNumber;
 
@@ -59,8 +59,9 @@ internal sealed class InstancePool(PoolSettings settings, IHostApplicationLifeti
         lock (sync) return workers.Count == 0;
     }
 
-    public Task<Acquisition> AcquireAsync(string workdir, CancellationToken token)
+    public Task<Acquisition> AcquireAsync(string workdir, string agentSessionId, CancellationToken token)
     {
+        if (string.IsNullOrWhiteSpace(agentSessionId)) throw new McpException(LocalText("EmptySessionId"));
         string path;
         try { path = PoolSettings.ResolveWorkdir(workdir); }
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
@@ -93,7 +94,8 @@ internal sealed class InstancePool(PoolSettings settings, IHostApplicationLifeti
                 var lease = new Lease(worker, session, ++nextNumber);
                 worker.Leases.Add(id, lease);
                 leases.Add(id, lease);
-                return new Acquisition(id.ToString("N"), path, instructions);
+                var firstAcquisition = instructedAgentSessions.Add(agentSessionId);
+                return new Acquisition(id.ToString("N"), path, firstAcquisition ? instructions : null);
             }
         });
     }
