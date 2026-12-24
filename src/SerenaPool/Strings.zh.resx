@@ -152,7 +152,21 @@
   <data name="SetupRolledBack" xml:space="preserve"><value>已撤销本次改动。</value></data>
   <data name="SetupWriteFailed" xml:space="preserve"><value>安装写入失败：{0} {1}</value></data>
   <data name="SharedSkillVersion" xml:space="preserve"><value>{0}（{1}）仍使用 {2}，请与 {3} 一起升级</value></data>
-  <data name="SkillConflict" xml:space="preserve"><value>{0} 共用的 skill 已存在或已被编辑（{1}）</value></data>
+  <data name="CliUsage" xml:space="preserve"><value>用法：serena-pool [--lang en|zh-CN] &lt;命令&gt; [选项]</value></data>
+  <data name="ClientArgument" xml:space="preserve"><value>客户端</value></data>
+  <data name="SetupOptions" xml:space="preserve"><value>  --skill-only       仅安装 Skill，保留 MCP 配置。&#10;  --mcp-only         仅注册 MCP，保留 Skill。&#10;  --mcp-json         输出 MCP 配置的 JSON。&#10;  --keep-skill       保留已有 Skill，只安装缺失的文件。&#10;  --overwrite-skill  覆盖前备份有差异的 Skill，跳过询问。</value></data>
+  <data name="LanguageOption" xml:space="preserve"><value>  --lang en|zh-CN    本次命令使用英语或简体中文。</value></data>
+  <data name="InvalidLanguage" xml:space="preserve"><value>请为 --lang 指定 en 或 zh-CN，且只指定一次。</value></data>
+  <data name="InvalidSkillOptions" xml:space="preserve"><value>仅在安装 Skill 时可使用 --keep-skill 或 --overwrite-skill，二者只能选一个且不可重复。</value></data>
+  <data name="SkillUnmanaged" xml:space="preserve"><value>{0} 的 Skill 已存在，未找到安装记录（{1}）。</value></data>
+  <data name="SkillEdited" xml:space="preserve"><value>{0} 的 Skill 与上次安装的 {2} 版本内容不同（{1}）。</value></data>
+  <data name="SkillDecisionRequired" xml:space="preserve"><value>使用 --keep-skill 保留原文件，或使用 --overwrite-skill 备份并覆盖。</value></data>
+  <data name="OverwriteSkillPrompt" xml:space="preserve"><value>是否备份并覆盖此 Skill？[y/N] 回车保留原文件：</value></data>
+  <data name="SkillKept" xml:space="preserve"><value>  已保留 Skill  {0}</value></data>
+  <data name="SkillLine" xml:space="preserve"><value>  Skill         {0}</value></data>
+  <data name="SkillBackupLine" xml:space="preserve"><value>  Skill 备份    {0}</value></data>
+  <data name="LogDirectoryMissing" xml:space="preserve"><value>找不到当前用户的日志目录。</value></data>
+  <data name="LogWriteFailed" xml:space="preserve"><value>Serena Pool 日志写入失败：{0}</value></data>
   <data name="StdioDisconnected" xml:space="preserve"><value>stdio 客户端连接已中断</value></data>
   <data name="TomlTableRequired" xml:space="preserve"><value>TOML 项 {0} 必须为表。</value></data>
   <data name="ToolCode" xml:space="preserve"><value>Serena REPL 的 Python 代码</value></data>

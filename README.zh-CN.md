@@ -64,10 +64,10 @@ serena-pool setup codex
 `0.6.0` 起，调用 `acquire` 必须传入 `session_id`。请同时更新核心、自定义客户端和配套 Skill。以 Codex 为例，运行以下命令。
 
 ```sh
-dotnet tool exec SerenaPool@0.6.0 -- setup codex
+dotnet tool exec SerenaPool@0.6.1 -- setup codex
 ```
 
-已安装的客户端如果共用同一份 skill，请在同一条命令里一起更新，例如 `setup codex cursor`。习惯使用全局命令时，先运行 `dotnet tool update --global SerenaPool --version 0.6.0`，再执行 `serena-pool setup codex`。
+已安装的客户端如果共用同一份 skill，请在同一条命令里一起更新，例如 `setup codex cursor`。习惯使用全局命令时，先运行 `dotnet tool update --global SerenaPool --version 0.6.1`，再执行 `serena-pool setup codex`。
 
 关闭连接旧共享池的客户端。等领用超时、旧核心退出后，再开启新会话。仅升级全局工具不会修改客户端里固定的版本。
 
@@ -79,8 +79,14 @@ dotnet tool exec SerenaPool@0.6.0 -- setup codex
 | --- | --- |
 | `serena-pool setup codex` | 安装 Skill 并在 Codex 中注册 MCP。 |
 | `serena-pool setup --skill-only codex` | 仅安装 Codex 的 Skill，只需安装 Serena Pool 工具。 |
+| `serena-pool setup --keep-skill codex` | 注册 MCP 并保留已有 Skill，缺失时安装。 |
+| `serena-pool setup --skill-only --overwrite-skill codex` | 仅更新 Skill，跳过询问，覆盖前备份有差异的文件。 |
 | `serena-pool setup --mcp-only codex` | 仅注册或更新 Codex 的 MCP 条目。 |
 | `serena-pool setup --mcp-json` | 把 `mcpServers` JSON 输出到标准输出，包含固定版本与可执行文件绝对路径，不写入安装文件。 |
+
+发现没有安装记录或本地已修改的 Skill 时，`setup` 会说明原因。共用同一文件的客户端只询问一次。按 **回车** 保留原文件和之前的安装记录，输入 **y** 备份并覆盖。重定向输入或输出时，如遇冲突且未指定 `--keep-skill` 或 `--overwrite-skill`，安装会在写入前停止。两个选项均对本次选中的所有客户端生效。
+
+只有 Gemini Antigravity 在提供 `agy-fast` 时，才用它执行简单的文本搜索、读取和编辑。语义查询和复杂操作仍使用 Serena。
 
 使用 Moor 托管时，先运行 `setup --skill-only codex` 安装 Skill，再将 `setup --mcp-json` 的输出粘贴到 Moor 的 **服务器 → 导入 JSON**，然后让 Codex 连接 Moor 的 MCP 端点。[Moor 配置说明](https://github.com/varandrew/moor#quickstart)
 
@@ -105,10 +111,10 @@ DotHerd 在前台运行 `serena-pool --supervised`，为每个客户端启动独
 `setup` 在写入任何文件前都会执行检查并保障一致性：
 - 自动按物理路径去重共享 skill 目录（例如 `codex`、`cursor`、`copilot`、`opencode` 与 `gemini-cli` 共用 `~/.agents/skills/serena-pool/SKILL.md`），并在 `~/.serena-pool/setup.json` 记录托管状态。
 - 保留其他无关 MCP 条目以及已为 `serena-pool` 配置的自定义 `--urls` 参数。Codex 配置已有 `[mcp_servers]` 时，只追加 Serena Pool 的子表。
-- 注册 MCP 时检查同名外部条目，安装 Skill 时检查是否有手动修改。同时执行两项时，还会检查共用同一 Skill 的其他客户端是否固定在不同版本。
+- 注册 MCP 时检查同名外部条目，安装 Skill 时检查是否有手动修改。同时注册 MCP 和写入 Skill 时，还会检查共用该文件的其他客户端是否固定在不同版本。
 - 注册 MCP 或输出 JSON 前会运行找到的 Serena，确认它支持 REPL。
 - 在各宿主的 MCP 条目中将 Serena 的绝对路径写为 `Pool__Executable`，并清理已有受管条目中的旧凭证设置。
-- 修改已有 MCP 配置前会创建备份，文件名以 `.SerenaPool` 结尾。若已有同名备份，会在后缀前加编号。
+- 覆盖已有 MCP 配置或 Skill 前会创建备份，文件名以 `.SerenaPool` 结尾。若已有同名备份，会在后缀前加编号。
 - 写入过程中若发生异常，会自动回滚本次所有改动。
 
 安装 Skill 或注册 MCP 后，终端会输出版本及本次操作涉及的路径。注册 MCP 时还会显示写入的管理项、备份路径（如有）及运行地址。之后在客户端开启新会话即可加载。
@@ -124,9 +130,10 @@ serena-pool mcp [--urls http://127.0.0.1:32980] [--serena-web-dashboard <true|fa
 serena-pool mcp --connect-only [--urls http://127.0.0.1:32980]
 serena-pool dashboard [--urls http://127.0.0.1:32980]
 serena-pool --supervised [--urls http://127.0.0.1:32980] [--serena-web-dashboard <true|false>]
-serena-pool setup [--skill-only | --mcp-only] [harness ...]
+serena-pool setup [--skill-only] [--keep-skill | --overwrite-skill] [client ...]
+serena-pool setup --mcp-only [client ...]
 serena-pool setup --mcp-json
-serena-pool --help
+serena-pool [--lang en|zh-CN] --help
 ```
 
 ### MCP 连接方式
@@ -210,7 +217,7 @@ env = { Pool__Executable = 'C:\tools\serena.exe', Pool__WebDashboard = "false" }
 
 ## 环境变量
 
-Serena Pool 的 CLI、后台诊断和 MCP 消息默认跟随系统界面语言。将 `SERENA_POOL_LANGUAGE` 设为 `en` 或 `zh-CN` 可覆盖默认值。管理页跟随浏览器语言，也可在页头切换。
+Serena Pool 的 CLI、后台诊断和 MCP 消息默认跟随系统界面语言。将 `SERENA_POOL_LANGUAGE` 设为 `en` 或 `zh-CN` 可覆盖默认值。单次命令可使用优先级更高的 `--lang`，例如 `serena-pool --lang en setup --help`。管理页跟随浏览器语言，也可在页头切换。
 
 请将这些变量写入 MCP 客户端配置。共享后台管理进程在启动时读取这些设置，修改配置或升级包后需重启后台进程。
 
@@ -236,7 +243,7 @@ dotnet build SerenaPool.slnx -c Release
 dotnet pack src/SerenaPool -c Release
 
 # 验证本地打包产物
-dotnet tool exec SerenaPool@0.6.0 --source src/SerenaPool/bin/Release -- --help
+dotnet tool exec SerenaPool@0.6.1 --source src/SerenaPool/bin/Release -- --help
 
 # 使用真实 Serena 与临时目录运行端到端冒烟测试
 dotnet run --project tests/SerenaPool.Smoke -c Release -- "<可写临时目录的绝对路径>"

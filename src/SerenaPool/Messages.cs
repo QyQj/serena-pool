@@ -21,6 +21,20 @@ internal static class Messages
         CultureInfo.CurrentUICulture = culture;
     }
 
+    public static string[] ApplyLanguageOption(string[] args)
+    {
+        var index = Array.IndexOf(args, "--lang");
+        if (index < 0)
+            return args;
+        if (index + 1 >= args.Length || SupportedCulture(args[index + 1]) is not { } culture ||
+            Array.LastIndexOf(args, "--lang") != index)
+            throw new ArgumentException(LocalText("InvalidLanguage"));
+
+        Environment.SetEnvironmentVariable("SERENA_POOL_LANGUAGE", culture.Name);
+        ConfigureProcess();
+        return [.. args[..index], .. args[(index + 2)..]];
+    }
+
     public static string LocalText(string key, params object?[] args)
     {
         var culture = CultureInfo.CurrentUICulture;

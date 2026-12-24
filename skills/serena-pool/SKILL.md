@@ -24,7 +24,8 @@ First inspect the MCP tools available in this session and locate the three tools
 - For cross-layer changes, run LSP reference checks first, then search XAML bindings, resource keys, reflection, and string references in the same REPL session.
 
 ## 3. Mandatory Batched File Search, Read, and Write in REPL
-- **Hard trigger**: Whenever you need to search across the repo, read snippets from **2 or more files**, combine LSP lookups with source reading, or apply repetitive edits across files, **must** batch them into a single `call(instance_id, code)` using `s` methods or Python (`pathlib`/`re`). Do not issue repeated single-file native read/grep calls.
+- **Gemini Antigravity only**: When `agy-fast` is available, use its `batch_search`, `read_slices`, and `apply_edits` for plain text searches, simple file reads, and straightforward edits. Use Serena for semantic queries, reads coupled with LSP results, and programmatic filtering or transformations. All other clients and Antigravity sessions without `agy-fast` follow the standard workflow below.
+- **Hard trigger**: Outside this exception, **batch** repository searches, reads of **2 or more files**, combined LSP and source lookups, and repetitive cross-file edits into a single `call(instance_id, code)` using `s` methods or Python (`pathlib`/`re`). Do not issue repeated single-file native read/grep calls.
 - REPL batching works regardless of whether LSP supports the file type (e.g., XAML, JSON, config, Markdown).
 - REPL variables persist across calls within the same lease; cache file lists or query results to avoid repeated work.
 - **Output control**: Filter, deduplicate, count, and slice line ranges in Python before calling `print`. Never print whole files or untrimmed large result sets.
@@ -32,7 +33,7 @@ First inspect the MCP tools available in this session and locate the three tools
   - Keep all paths strictly inside `workdir`.
   - Preserve original file encoding and line endings (watch UTF-8 BOM and `\r\n` vs `\n`).
   - Verify expected match counts (or run a dry-run preview) before bulk writes, and print the modified file list with replacement counts afterward.
-- **Tool split**: Use Serena for symbol renaming; use REPL scripts for all batched cross-file search/read/write; use native patch/edit tools only for small single-file edits.
+- **Tool split**: Use Serena for symbol renaming; use REPL scripts for batched cross-file operations outside the Antigravity exception; use native patch/edit tools only for small single-file edits.
 
 ## 4. Fallback
 - If the language server is unavailable, or semantic queries fail or return unexpectedly empty twice in a row, fall back to text search (or pure text search inside REPL) and note which references could not be semantically verified.

@@ -61,13 +61,13 @@ serena-pool setup codex
 
 ### Upgrading
 
-Version `0.6.0` requires `session_id` on every `acquire`. Update custom clients and the companion skill together with the core. For Codex, run the following command.
+Since version `0.6.0`, Serena Pool requires `session_id` on every `acquire`. Update custom clients and the companion skill together with the core. For Codex, run the following command.
 
 ```sh
-dotnet tool exec SerenaPool@0.6.0 -- setup codex
+dotnet tool exec SerenaPool@0.6.1 -- setup codex
 ```
 
-Include all installed clients that share the same skill directory in the same command, for example `setup codex cursor`. If you prefer using the global command, first run `dotnet tool update --global SerenaPool --version 0.6.0`, then run `serena-pool setup codex`.
+Include all installed clients that share the same skill directory in the same command, for example `setup codex cursor`. If you prefer using the global command, first run `dotnet tool update --global SerenaPool --version 0.6.1`, then run `serena-pool setup codex`.
 
 Close clients connected to the old shared pool. After its leases expire and the old core exits, start a new client session. Updating the installed command alone does not change the pinned client configurations. Migrate clients configured with an HTTP `/mcp` URL to stdio.
 
@@ -79,8 +79,14 @@ Run `serena-pool setup` in a terminal to choose an action. For installation, sel
 | --- | --- |
 | `serena-pool setup codex` | Install the skill and register MCP in Codex. |
 | `serena-pool setup --skill-only codex` | Install the Codex skill. Requires only the Serena Pool tool. |
+| `serena-pool setup --keep-skill codex` | Register MCP and keep the existing skill. Install it if missing. |
+| `serena-pool setup --skill-only --overwrite-skill codex` | Replace the skill without prompting. Back up the previous file if it differs. |
 | `serena-pool setup --mcp-only codex` | Register or update the Codex MCP entry. |
 | `serena-pool setup --mcp-json` | Print an importable `mcpServers` JSON document to stdout with the pinned package version and absolute executable paths. Writes no setup files. |
+
+If setup finds an untracked or locally edited skill, it explains why and asks once per file. Press **Enter** to keep the file and its previous setup record, or enter **y** to back it up and install the bundled version. With redirected input or output, a conflict stops setup before any writes unless you pass `--keep-skill` or `--overwrite-skill`. Both options apply to all selected clients.
+
+Only Gemini Antigravity uses `agy-fast` when available for simple searches, reads, and edits. It still uses Serena for semantic queries and complex operations.
 
 To let Moor manage Serena Pool, install the skill with `setup --skill-only codex` and paste the output of `setup --mcp-json` into Moor under **Servers → Import JSON**. Connect Codex to Moor's MCP endpoint. [Moor setup guide](https://github.com/varandrew/moor#quickstart)
 
@@ -105,10 +111,10 @@ DotHerd runs `serena-pool --supervised` in the foreground and starts a separate 
 `setup` checks all selected targets before modifying any files:
 - Deduplicates shared skill paths (for example, `codex`, `cursor`, `copilot`, `opencode`, and `gemini-cli` share `~/.agents/skills/serena-pool/SKILL.md`) and tracks managed state in `~/.serena-pool/setup.json`.
 - Preserves existing unrelated MCP entries and any custom `--urls` flags already configured for `serena-pool`. In Codex, setup adds the Serena Pool child table under the existing `[mcp_servers]` table.
-- Checks for external `serena-pool` entries when registering MCP and locally edited skill files when installing skills. When doing both, setup also checks for version conflicts with other registered clients sharing the same skill path.
+- Checks for external `serena-pool` entries when registering MCP and locally edited skill files when installing skills. When registering MCP and writing a skill, setup also checks for version conflicts with other registered clients sharing that file.
 - Runs the selected Serena executable to check REPL support before registering MCP or printing JSON.
 - Writes the absolute Serena path as `Pool__Executable` in each MCP entry and removes legacy Serena Pool credential settings from existing managed entries.
-- Backs up an existing MCP configuration before modifying it. Backup filenames end in `.SerenaPool` and receive a numbered suffix before that extension if the name is taken.
+- Backs up existing MCP configurations and skills before replacing them. Backup filenames end in `.SerenaPool` and receive a numbered suffix before that extension if the name is taken.
 - Rolls back atomically if any file write fails mid-operation.
 
 After setup installs a skill or registers MCP, it prints the package version and the paths for the selected action. MCP registration also reports any changed managed settings, backup paths, and runtime addresses. Start a new client session to load the changes.
@@ -122,9 +128,10 @@ serena-pool mcp [--urls http://127.0.0.1:32980] [--serena-web-dashboard <true|fa
 serena-pool mcp --connect-only [--urls http://127.0.0.1:32980]
 serena-pool dashboard [--urls http://127.0.0.1:32980]
 serena-pool --supervised [--urls http://127.0.0.1:32980] [--serena-web-dashboard <true|false>]
-serena-pool setup [--skill-only | --mcp-only] [harness ...]
+serena-pool setup [--skill-only] [--keep-skill | --overwrite-skill] [client ...]
+serena-pool setup --mcp-only [client ...]
 serena-pool setup --mcp-json
-serena-pool --help
+serena-pool [--lang en|zh-CN] --help
 ```
 
 ### MCP Connection
@@ -202,7 +209,7 @@ The dashboard, stdio bridge, and core write separate `dashboard-*.log`, `stdio-*
 
 ## Environment Variables
 
-Serena Pool uses the system UI language for CLI output, native diagnostics, and MCP messages. Set `SERENA_POOL_LANGUAGE` to `en` or `zh-CN` to override it. The dashboard uses the browser language and offers a switch in its header.
+Serena Pool uses the system UI language for CLI output, native diagnostics, and MCP messages. Set `SERENA_POOL_LANGUAGE` to `en` or `zh-CN` to override it. For a single command, `--lang` takes precedence over the environment variable, for example `serena-pool --lang zh-CN setup --help`. The dashboard uses the browser language and offers a switch in its header.
 
 Set these variables in your MCP client configuration. The shared background host reads them at startup. Restart the background host after changing its configuration or upgrading the package.
 
@@ -228,7 +235,7 @@ dotnet build SerenaPool.slnx -c Release
 dotnet pack src/SerenaPool -c Release
 
 # Verify the locally packed tool
-dotnet tool exec SerenaPool@0.6.0 --source src/SerenaPool/bin/Release -- --help
+dotnet tool exec SerenaPool@0.6.1 --source src/SerenaPool/bin/Release -- --help
 
 # Run the end-to-end smoke test against a writable temporary directory
 dotnet run --project tests/SerenaPool.Smoke -c Release -- "<absolute-path-to-writable-temp-dir>"

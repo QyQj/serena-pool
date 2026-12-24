@@ -52,7 +52,7 @@ internal sealed class ProcessFileLog : ILoggerProvider
             : OperatingSystem.IsMacOS()
                 ? Path.Combine(home, "Library", "Logs", "SerenaPool")
                 : Path.Combine(Path.IsPathFullyQualified(state ?? "") ? state! : Path.Combine(home, ".local", "state"), "SerenaPool", "logs");
-        return Path.IsPathFullyQualified(directory) ? directory : throw new IOException("Cannot locate the current user's log directory.");
+        return Path.IsPathFullyQualified(directory) ? directory : throw new IOException(LocalText("LogDirectoryMissing"));
     }
 
     private void Write(string category, LogLevel level, string message, Exception? error)
@@ -72,7 +72,7 @@ internal sealed class ProcessFileLog : ILoggerProvider
     }
 
     private static void ReportFailure(Exception error) =>
-        Console.Error.WriteLine($"Serena Pool file logging failed: {error.Message}");
+        Console.Error.WriteLine(LocalText("LogWriteFailed", error.Message));
 
     private sealed class Logger(ProcessFileLog owner, string category) : ILogger
     {

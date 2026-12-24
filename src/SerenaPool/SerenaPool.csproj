@@ -11,7 +11,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>serena-pool</ToolCommandName>
     <PackageId>SerenaPool</PackageId>
-    <VersionPrefix>0.6.0</VersionPrefix>
+    <VersionPrefix>0.6.1</VersionPrefix>
     <Version Condition="'$(PackageVersion)' != ''">$(PackageVersion)</Version>
     <PackageType>DotnetTool;McpServer</PackageType>
     <Authors>Ejy Chien</Authors>
@@ -26,7 +26,7 @@
     <RepositoryType>git</RepositoryType>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <DebugType>embedded</DebugType>
-    <PackageReleaseNotes>Acquire now requires the agent's session_id. The first successful acquisition per session and pool core includes Serena instructions. Later acquisitions return only instance_id and workdir. Update the companion skill and any custom clients with the core.</PackageReleaseNotes>
+    <PackageReleaseNotes>Setup lets you keep local skills or back them up and overwrite them. Use --lang to switch the CLI between English and Simplified Chinese. The companion skill reserves agy-fast for Gemini Antigravity.</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

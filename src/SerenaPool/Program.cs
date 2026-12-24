@@ -14,22 +14,24 @@ if (args is ["--launch-unix", var parent, var command, var directory, var unixDa
 if (Console.IsOutputRedirected)
     Console.OutputEncoding = Encoding.UTF8;
 
-if (args.Length == 0 || args is ["--help"] or ["-h"])
-{
-    Console.WriteLine($"""
-        serena-pool mcp [--urls {PoolSettings.DefaultAddress}] [--serena-web-dashboard <true|false>]
-        serena-pool mcp --connect-only [--urls {PoolSettings.DefaultAddress}]
-        serena-pool dashboard [--urls {PoolSettings.DefaultAddress}]
-        serena-pool --supervised [--urls {PoolSettings.DefaultAddress}] [--serena-web-dashboard <true|false>]
-        """);
-    Console.WriteLine(HarnessSetup.Usage);
-    return 0;
-}
-
 ProcessFileLog? fileLog = null;
 ILogger? log = null;
 try
 {
+    args = Messages.ApplyLanguageOption(args);
+    if (args.Length == 0 || args is ["--help"] or ["-h"])
+    {
+        Console.WriteLine(LocalText("CliUsage"));
+        Console.WriteLine($"""
+            serena-pool mcp [--urls {PoolSettings.DefaultAddress}] [--serena-web-dashboard <true|false>]
+            serena-pool mcp --connect-only [--urls {PoolSettings.DefaultAddress}]
+            serena-pool dashboard [--urls {PoolSettings.DefaultAddress}]
+            serena-pool --supervised [--urls {PoolSettings.DefaultAddress}] [--serena-web-dashboard <true|false>]
+            """);
+        Console.WriteLine(HarnessSetup.Usage);
+        return 0;
+    }
+
     var mode = args[0];
     if (mode == "setup")
         return HarnessSetup.Run(args[1..]);

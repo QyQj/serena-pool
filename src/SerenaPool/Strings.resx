@@ -152,7 +152,21 @@
   <data name="SetupRolledBack" xml:space="preserve"><value>Setup changes were rolled back.</value></data>
   <data name="SetupWriteFailed" xml:space="preserve"><value>Setup could not write the files: {0} {1}</value></data>
   <data name="SharedSkillVersion" xml:space="preserve"><value>{0} ({1}) still uses {2}. Upgrade it together with {3}</value></data>
-  <data name="SkillConflict" xml:space="preserve"><value>The skill shared by {0} already exists or has been edited ({1})</value></data>
+  <data name="CliUsage" xml:space="preserve"><value>Usage: serena-pool [--lang en|zh-CN] &lt;command&gt; [options]</value></data>
+  <data name="ClientArgument" xml:space="preserve"><value>client</value></data>
+  <data name="SetupOptions" xml:space="preserve"><value>  --skill-only       Install the skill without changing MCP settings.&#10;  --mcp-only         Register MCP without changing the skill.&#10;  --mcp-json         Print the MCP configuration as JSON.&#10;  --keep-skill       Keep existing skills and install any missing ones.&#10;  --overwrite-skill  Back up changed skills and replace them without prompting.</value></data>
+  <data name="LanguageOption" xml:space="preserve"><value>  --lang en|zh-CN    Choose English or Simplified Chinese for this command.</value></data>
+  <data name="InvalidLanguage" xml:space="preserve"><value>Specify --lang once with en or zh-CN.</value></data>
+  <data name="InvalidSkillOptions" xml:space="preserve"><value>Use either --keep-skill or --overwrite-skill once, and only when installing skills.</value></data>
+  <data name="SkillUnmanaged" xml:space="preserve"><value>The skill for {0} already exists without a setup record ({1}).</value></data>
+  <data name="SkillEdited" xml:space="preserve"><value>The skill for {0} differs from the copy installed by version {2} ({1}).</value></data>
+  <data name="SkillDecisionRequired" xml:space="preserve"><value>Use --keep-skill to preserve it or --overwrite-skill to back it up and replace it.</value></data>
+  <data name="OverwriteSkillPrompt" xml:space="preserve"><value>Back up and overwrite this skill? [y/N] Press Enter to keep it: </value></data>
+  <data name="SkillKept" xml:space="preserve"><value>  Skill kept  {0}</value></data>
+  <data name="SkillLine" xml:space="preserve"><value>  Skill       {0}</value></data>
+  <data name="SkillBackupLine" xml:space="preserve"><value>  Skill backup  {0}</value></data>
+  <data name="LogDirectoryMissing" xml:space="preserve"><value>Cannot locate the current user's log directory.</value></data>
+  <data name="LogWriteFailed" xml:space="preserve"><value>Serena Pool file logging failed: {0}</value></data>
   <data name="StdioDisconnected" xml:space="preserve"><value>The stdio client disconnected</value></data>
   <data name="TomlTableRequired" xml:space="preserve"><value>The TOML entry {0} must be a table.</value></data>
   <data name="ToolCode" xml:space="preserve"><value>Serena Python REPL code</value></data>

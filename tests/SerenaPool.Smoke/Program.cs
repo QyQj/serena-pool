@@ -382,7 +382,8 @@ static async Task CheckCodexSetup(string binary, string sandbox, CancellationTok
     start.Environment.Remove("OPENCODE_CONFIG");
     start.Environment["SERENA_HOME"] = Path.Combine(home, ".serena");
     start.Environment["SERENA_POOL_LANGUAGE"] = "en";
-    async Task<string> RunSetup(params string[] arguments)
+    Task<string> RunSetup(params string[] arguments) => InvokeSetup(0, arguments);
+    async Task<string> InvokeSetup(int expectedExit, params string[] arguments)
     {
         start.ArgumentList.Clear();
         start.ArgumentList.Add("setup");
@@ -392,8 +393,10 @@ static async Task CheckCodexSetup(string binary, string sandbox, CancellationTok
         var output = setup.StandardOutput.ReadToEndAsync(ct);
         var errors = setup.StandardError.ReadToEndAsync(ct);
         await setup.WaitForExitAsync(ct);
-        Check(setup.ExitCode == 0, $"setup: {await errors}");
-        return await output;
+        var error = await errors;
+        var result = await output;
+        Check(setup.ExitCode == expectedExit, $"setup returned {setup.ExitCode}: {error}");
+        return expectedExit == 0 ? result : error;
     }
 
     var json = JsonNode.Parse(await RunSetup("--mcp-json"))!["mcpServers"]!["serena-pool"]!;
@@ -435,6 +438,20 @@ static async Task CheckCodexSetup(string binary, string sandbox, CancellationTok
         appended.Contains("[mcp_servers.serena-pool]"), "setup adds only the Codex child table");
     Check(await File.ReadAllTextAsync(skillPath, ct) == "locally edited skill" && !mcpOnly.Contains(skillPath),
         "MCP-only setup leaves the skill alone");
+
+    var record = Path.Combine(home, ".serena-pool", "setup.json");
+    var before = await File.ReadAllTextAsync(record, ct);
+    var conflict = await InvokeSetup(1, "--skill-only", "codex");
+    Check(conflict.Contains("--keep-skill") && conflict.Contains("--overwrite-skill") &&
+        await File.ReadAllTextAsync(skillPath, ct) == "locally edited skill", "redirected setup requires a skill decision");
+    var kept = await RunSetup("--lang", "zh-CN", "--skill-only", "--keep-skill", "codex");
+    Check(kept.Contains("已保留") && await File.ReadAllTextAsync(skillPath, ct) == "locally edited skill" &&
+        await File.ReadAllTextAsync(record, ct) == before, "keeping a skill preserves its record and honors --lang");
+    var replaced = await RunSetup("--skill-only", "--overwrite-skill", "codex", "cursor");
+    Check(replaced.Contains("Skill backup") && await File.ReadAllTextAsync(skillPath, ct) == skill &&
+        await File.ReadAllTextAsync(skillPath + ".SerenaPool", ct) == "locally edited skill" &&
+        !File.Exists(skillPath + ".1.SerenaPool"), "shared skill is backed up and replaced once");
+    await RunSetup("--skill-only", "codex");
 
     File.Delete(skillPath);
     const string invalidConfig = "invalid = [";

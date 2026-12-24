@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Reflection;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -9,7 +8,13 @@ namespace SerenaPool;
 
 internal static class HarnessSetup
 {
-    public const string Usage = "serena-pool setup [--skill-only | --mcp-only] [harness ...]\nserena-pool setup --mcp-json";
+    public static string Usage => $"""
+        serena-pool setup [--skill-only] [--keep-skill | --overwrite-skill] [{LocalText("ClientArgument")} ...]
+        serena-pool setup --mcp-only [{LocalText("ClientArgument")} ...]
+        serena-pool setup --mcp-json
+        {LocalText("SetupOptions")}
+        {LocalText("LanguageOption")}
+        """;
     private const string Package = "SerenaPool@";
     private static readonly string Version = typeof(HarnessSetup).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
         .Single(attribute => attribute.Key == "PackageVersion").Value!;
@@ -52,8 +57,9 @@ internal static class HarnessSetup
             return 0;
         }
 
+        var skills = SkillSetup.ParseOptions(ref args, interactive);
         var registerMcp = args.FirstOrDefault() != "--skill-only";
-        var installSkill = args.FirstOrDefault() != "--mcp-only";
+        var installSkill = skills is not null;
         if (!registerMcp || !installSkill)
             args = args[1..];
 
@@ -84,12 +90,12 @@ internal static class HarnessSetup
         }
         catch (AbandonedMutexException) { /* 重新读取当前配置后再安装。 */ }
 
-        try { Install(home, catalog, selected, registerMcp, installSkill); }
+        try { Install(home, catalog, selected, registerMcp, skills); }
         finally { mutex.ReleaseMutex(); }
         return 0;
     }
 
-    private static void Install(string home, Target[] catalog, Target[] selected, bool registerMcp, bool installSkill)
+    private static void Install(string home, Target[] catalog, Target[] selected, bool registerMcp, SkillSetup? skills)
     {
         var files = new SetupFiles();
         var stateFile = files.Read(SetupFiles.PhysicalPath(Path.Combine(home, ".serena-pool", "setup.json")));
@@ -98,7 +104,6 @@ internal static class HarnessSetup
         var configurations = new Dictionary<string, (string Format, SetupFiles.Snapshot File)>(PoolSettings.PathComparer);
         var conflicts = new List<string>();
         var launches = new Launch?[registerMcp ? selected.Length : 0];
-        var groups = installSkill ? selected.GroupBy(target => target.Skill, PoolSettings.PathComparer).ToArray() : [];
 
         SetupFiles.Snapshot ConfigFile(Target target)
         {
@@ -131,33 +136,38 @@ internal static class HarnessSetup
                 conflicts.Add(LocalText("ExternalMcpEntry", target.Id, target.Config));
         }
 
-        foreach (var group in groups)
+        if (skills is not null)
         {
-            var owners = string.Join(LocalText("ClientSeparator"), group.Select(target => target.Id));
-            var skillFile = files.Read(group.Key);
-            var prior = state.Skills.SingleOrDefault(item => PoolSettings.PathComparer.Equals(item.Path, group.Key));
-            if (skillFile.Text is { } existing &&
-                (prior is null || existing != prior.Source || !SameUtf8File(skillFile, prior.Source)))
-                conflicts.Add(LocalText("SkillConflict", owners, group.Key));
-
-            if (!registerMcp)
-                continue;
-            var otherTargets = catalog.Where(target =>
-                PoolSettings.PathComparer.Equals(SetupFiles.PhysicalPath(target.Skill), group.Key))
-                .Select(target => target.ResolvePaths(registerMcp: true, installSkill: true)).ToList();
-            otherTargets.AddRange(state.Registrations.Where(item =>
-                PoolSettings.PathComparer.Equals(SetupFiles.PhysicalPath(item.Skill), group.Key)));
-            foreach (var target in otherTargets.DistinctBy(target => target.Config, PoolSettings.PathComparer))
+            foreach (var group in selected.GroupBy(target => target.Skill, PoolSettings.PathComparer))
             {
-                if (selected.Any(item => PoolSettings.PathComparer.Equals(item.Config, target.Config)))
+                var owners = string.Join(LocalText("ClientSeparator"), group.Select(target => target.Id));
+                var prior = state.Skills.SingleOrDefault(item => PoolSettings.PathComparer.Equals(item.Path, group.Key));
+                if (!skills.Stage(files, group.Key, owners, prior?.Version, prior?.Source, conflicts))
                     continue;
-                var file = ConfigFile(target);
-                if (file.Text is not { } contents || !contents.Contains(Package, StringComparison.OrdinalIgnoreCase))
+
+                if (prior is not null)
+                    state.Skills.Remove(prior);
+                state.Skills.Add(new(group.Key, Version, skills.Source));
+
+                if (!registerMcp)
                     continue;
-                var registration = ReadConfig(target).ReadLaunch();
-                if (Launch.PinnedVersion(registration.Command, registration.Args) is { } installed &&
-                    !installed.Equals(Version, StringComparison.OrdinalIgnoreCase))
-                    conflicts.Add(LocalText("SharedSkillVersion", target.Id, target.Config, installed, owners));
+                var otherTargets = catalog.Where(target =>
+                    PoolSettings.PathComparer.Equals(SetupFiles.PhysicalPath(target.Skill), group.Key))
+                    .Select(target => target.ResolvePaths(registerMcp: true, installSkill: true)).ToList();
+                otherTargets.AddRange(state.Registrations.Where(item =>
+                    PoolSettings.PathComparer.Equals(SetupFiles.PhysicalPath(item.Skill), group.Key)));
+                foreach (var target in otherTargets.DistinctBy(target => target.Config, PoolSettings.PathComparer))
+                {
+                    if (selected.Any(item => PoolSettings.PathComparer.Equals(item.Config, target.Config)))
+                        continue;
+                    var file = ConfigFile(target);
+                    if (file.Text is not { } contents || !contents.Contains(Package, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    var registration = ReadConfig(target).ReadLaunch();
+                    if (Launch.PinnedVersion(registration.Command, registration.Args) is { } installed &&
+                        !installed.Equals(Version, StringComparison.OrdinalIgnoreCase))
+                        conflicts.Add(LocalText("SharedSkillVersion", target.Id, target.Config, installed, owners));
+                }
             }
         }
 
@@ -205,21 +215,10 @@ internal static class HarnessSetup
                 state.Registrations.Add(target);
         }
 
-        if (groups.Length > 0)
-        {
-            using var stream = typeof(HarnessSetup).Assembly.GetManifestResourceStream("SerenaPool.Skill")!;
-            using var reader = new StreamReader(stream);
-            var skill = reader.ReadToEnd();
-            foreach (var group in groups)
-            {
-                files.Read(group.Key).Set(skill);
-                state.Skills.RemoveAll(item => PoolSettings.PathComparer.Equals(item.Path, group.Key));
-                state.Skills.Add(new(group.Key, Version, skill));
-            }
-        }
         state.Registrations.Sort((left, right) => StringComparer.Ordinal.Compare(left.Id + left.Config, right.Id + right.Config));
         state.Skills.Sort((left, right) => StringComparer.Ordinal.Compare(left.Path, right.Path));
-        stateFile.Set(JsonSerializer.Serialize(state, StateOptions).ReplaceLineEndings("\r\n") + "\r\n");
+        if (registerMcp || skills is { HasInstallations: true })
+            stateFile.Set(JsonSerializer.Serialize(state, StateOptions).ReplaceLineEndings("\r\n") + "\r\n");
         var backups = previews.Keys.ToDictionary(file => file, files.BackUp);
         files.Commit(stateFile);
 
@@ -230,8 +229,7 @@ internal static class HarnessSetup
             Console.WriteLine(target.Id);
             if (registerMcp)
                 Console.WriteLine(LocalText("McpConfigLine", target.Config));
-            if (installSkill)
-                Console.WriteLine($"  Skill       {target.Skill}");
+            skills?.PrintResult(target.Skill);
             if (!registerMcp)
                 continue;
             var file = ConfigFile(target);
@@ -256,9 +254,6 @@ internal static class HarnessSetup
         foreach (var url in urls)
             Console.WriteLine(LocalText("WebAddressLine", url.TrimEnd('/')));
     }
-
-    private static bool SameUtf8File(SetupFiles.Snapshot file, string content) =>
-        file.Original.AsSpan().SequenceEqual(Encoding.UTF8.GetBytes(content));
 
     private static string ResolveSerena()
     {
