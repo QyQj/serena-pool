@@ -128,7 +128,7 @@
   <data name="DotHerdControlDisconnected" xml:space="preserve"><value>The DotHerd control channel disconnected before shutdown.</value></data>
   <data name="DashboardDisabled" xml:space="preserve"><value>The dashboard is disabled by Pool__WebDashboard.</value></data>
   <data name="DashboardStartFailed" xml:space="preserve"><value>Could not start the dashboard at {0}.</value></data>
-  <data name="SupervisedDashboardExited" xml:space="preserve"><value>The supervised dashboard exited with code {0}. Restart SerenaPool in DotHerd to restore the dashboard.</value></data>
+  <data name="SupervisedDashboardExited" xml:space="preserve"><value>The supervised dashboard exited with code {0}. Stopping the core.</value></data>
   <data name="PoolConnectFailed" xml:space="preserve"><value>Cannot connect to Serena Pool ({0}). {1}</value></data>
   <data name="PositiveTimeoutsRequired" xml:space="preserve"><value>IdleTimeout and LeaseTimeout must be greater than zero.</value></data>
   <data name="SessionManagementFailed" xml:space="preserve"><value>Serena could not manage the lease sessions: {0}</value></data>

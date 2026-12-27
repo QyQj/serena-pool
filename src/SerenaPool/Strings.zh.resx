@@ -128,7 +128,7 @@
   <data name="DotHerdControlDisconnected" xml:space="preserve"><value>DotHerd 控制通道在收到停止请求前断开。</value></data>
   <data name="DashboardDisabled" xml:space="preserve"><value>Pool__WebDashboard 已禁用管理页。</value></data>
   <data name="DashboardStartFailed" xml:space="preserve"><value>无法启动地址为 {0} 的管理页。</value></data>
-  <data name="SupervisedDashboardExited" xml:space="preserve"><value>受管管理页已退出，退出码为 {0}。请在 DotHerd 中重启 SerenaPool 以恢复管理页。</value></data>
+  <data name="SupervisedDashboardExited" xml:space="preserve"><value>受管管理后台已退出，退出码为 {0}。正在停止核心。</value></data>
   <data name="PoolConnectFailed" xml:space="preserve"><value>无法连接 Serena Pool（{0}）。{1}</value></data>
   <data name="PositiveTimeoutsRequired" xml:space="preserve"><value>IdleTimeout 和 LeaseTimeout 必须大于零。</value></data>
   <data name="SessionManagementFailed" xml:space="preserve"><value>Serena 无法管理领用会话：{0}</value></data>

@@ -55,10 +55,8 @@ internal sealed class DotHerdControl
                 if (dashboardExit is not null && await Task.WhenAny(read, dashboardExit) == dashboardExit)
                 {
                     await dashboardExit;
-                    dashboardExit = null;
                     log.LogWarning("{Message}", LocalText("SupervisedDashboardExited", dashboard!.ExitCode));
-                    await Send(new { type = "tray.update", enabled = new { open = false } });
-                    continue;
+                    return;
                 }
                 var line = await read ?? throw new IOException(LocalText("DotHerdControlDisconnected"));
                 using var message = JsonDocument.Parse(line);

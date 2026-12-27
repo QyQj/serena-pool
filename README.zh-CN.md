@@ -24,7 +24,7 @@ MCP 客户端 ── stdio ── 桥接器 ── MCP 管道 ──┐
 
 1. **按需启动核心**。每个 `serena-pool mcp` 桥接器通过仅限同一用户的命名管道连接核心，需要时自动启动。使用配置的管理页端口标识实例池。多个桥接器同时启动时，由操作系统互斥锁保证同一用户、同一端口只启动一个核心。核心通过命名管道处理 MCP 和管理请求。
 2. **按目录管理实例**。核心按项目或 Git worktree 启动 Serena REPL 工作进程，为每次领用打开独立的 REPL 会话。
-3. **管理后台独立运行**。启用时，核心启动独立的 ASP.NET Core 管理后台，由它监听配置的回环 TCP 端口。管理后台通过专用管道读取实例状态、调用历史，并执行手动释放和回收。单独重启管理后台时，核心保留实例、正在执行的调用、领用和调用历史。
+3. **管理后台进程**。启用时，核心启动独立的 ASP.NET Core 管理后台，或连接已手动启动的管理后台。管理后台监听配置的回环 TCP 端口。管理后台通过专用管道读取实例状态、调用历史，并执行手动释放和回收。管理后台进程退出时，即使仍有客户端连接，核心也会退出。正在执行的调用会中断，工作进程会停止，领用和调用历史会清空。
 4. **自动回收与空闲退出**。`Pool__LeaseTimeout` 默认在领用闲置 1 小时后让它失效，排队或执行中的调用会保持领用有效。实例没有领用或待处理调用后，默认再保留 10 分钟，由 `Pool__IdleTimeout` 控制。独立核心每 15 秒检查一次，所有 stdio 客户端断开且实例全部回收后退出，自动启动的管理后台随之退出。
 
 ## 运行前提
@@ -64,10 +64,10 @@ serena-pool setup codex
 `0.6.0` 起，调用 `acquire` 必须传入 `session_id`。请同时更新核心、自定义客户端和配套 Skill。以 Codex 为例，运行以下命令。
 
 ```sh
-dotnet tool exec SerenaPool@0.6.1 -- setup codex
+dotnet tool exec SerenaPool@0.7.0 -- setup codex
 ```
 
-已安装的客户端如果共用同一份 skill，请在同一条命令里一起更新，例如 `setup codex cursor`。习惯使用全局命令时，先运行 `dotnet tool update --global SerenaPool --version 0.6.1`，再执行 `serena-pool setup codex`。
+已安装的客户端如果共用同一份 skill，请在同一条命令里一起更新，例如 `setup codex cursor`。习惯使用全局命令时，先运行 `dotnet tool update --global SerenaPool --version 0.7.0`，再执行 `serena-pool setup codex`。
 
 关闭连接旧共享池的客户端。等领用超时、旧核心退出后，再开启新会话。仅升级全局工具不会修改客户端里固定的版本。
 
@@ -94,7 +94,7 @@ dotnet tool exec SerenaPool@0.6.1 -- setup codex
 
 从 DotHerd 可访问的源执行 `dotherd install SerenaPool`，安装 0.4.0 或更新版本。先确认 DotHerd 宿主能找到 `serena`，也可通过 `Pool__Executable` 指定可执行文件或所在目录的绝对路径。迁移默认实例池时，先关闭直连 Serena Pool 的客户端，等领用超时、独立核心退出后再在 DotHerd 中启动。客户端应连接 DotHerd 网关。如需配套 Skill，可对相应客户端运行 `setup --skill-only`。
 
-DotHerd 在前台运行 `serena-pool --supervised`，为每个客户端启动独立的 `mcp --connect-only` 桥接器。桥接器共享受管核心，核心不可用时会在 stderr 报错。受管核心由 DotHerd 启停，实例与租约继续按原策略回收。DotHerd 提供托盘图标和打开管理页的操作。设置 `Pool__WebDashboard=false` 会关闭管理页并禁用打开操作。若需换端口，在 DotHerd 宿主环境中设置 `urls`，让受管核心和桥接器继承同一回环地址。NuGet 标准 MCP 清单使用独立的 `mcp` 入口。
+DotHerd 在前台运行 `serena-pool --supervised`，为每个客户端启动独立的 `mcp --connect-only` 桥接器。桥接器共享受管核心，核心不可用时会在 stderr 报错。DotHerd 停止服务或受管的管理后台进程退出时，核心会退出。实例与租约继续按原策略回收。DotHerd 提供托盘图标和打开管理页的操作。设置 `Pool__WebDashboard=false` 会关闭管理页并禁用打开操作。若需换端口，在 DotHerd 宿主环境中设置 `urls`，让受管核心和桥接器继承同一回环地址。NuGet 标准 MCP 清单使用独立的 `mcp` 入口。
 
 ### 支持的客户端（`setup`）
 
@@ -195,7 +195,7 @@ symbols
 - **调用日志与 REPL 工具统计**：`/api/calls` 列出内存中最近 200 条已结束的请求，包括工作目录、公开领用编号、状态、含排队时间的耗时和 REPL 调用次数。管理页统计外层 `serena_repl` 调用，纯 Python 脚本也计入，并按次数排列脚本中实际执行的 Serena 方法。展开工作目录可查看完整路径。点击「返回内容」列的终端图标可查看结果或错误，每条最多在内存保留 16 KiB 的 UTF-8 文本。返回内容可能包含代码和其他项目数据，重启共享池后清空。
 - **自动刷新**：页面可见时每 2.5 秒更新实例状态和调用历史。关闭浏览器页面不会停止后台实例池。
 
-Windows、macOS 和 Linux 都提供管理页，浏览器标签使用 Serena Pool 图标。Windows 上每个共享池还会显示一个同款托盘图标，点击即可用默认浏览器打开管理页。Windows Explorer 重启后，管理后台会自动重新注册托盘图标。管理页默认启用，浏览器按需打开。核心仍运行时，可用 `serena-pool dashboard` 单独重启管理后台。手动启动的管理后台在核心不可用时会对管理请求返回 HTTP 503。
+Windows、macOS 和 Linux 都提供管理页，浏览器标签使用 Serena Pool 图标。Windows 上每个共享池还会显示一个同款托盘图标，点击即可用默认浏览器打开管理页。Windows Explorer 重启后，管理后台会自动重新注册托盘图标。管理页默认启用，浏览器按需打开。可在连接首个独立 MCP 客户端前运行 `serena-pool dashboard`。核心不可用时，管理请求返回 HTTP 503。管理后台退出后，重新连接 MCP 客户端或在 DotHerd 中重启 SerenaPool，再重新领用实例。
 
 如需关闭管理页、管理 API、调用跟踪和托盘，在 MCP 条目的环境配置中将 `Pool__WebDashboard` 设为 `"false"`。stdio 照常使用，实例池不占用 TCP 端口。若希望共享池启动时自动打开已启用的管理页，将 `Pool__WebDashboardOpenOnLaunch` 设为 `"true"`。
 
@@ -243,13 +243,13 @@ dotnet build SerenaPool.slnx -c Release
 dotnet pack src/SerenaPool -c Release
 
 # 验证本地打包产物
-dotnet tool exec SerenaPool@0.6.1 --source src/SerenaPool/bin/Release -- --help
+dotnet tool exec SerenaPool@0.7.0 --source src/SerenaPool/bin/Release -- --help
 
 # 使用真实 Serena 与临时目录运行端到端冒烟测试
 dotnet run --project tests/SerenaPool.Smoke -c Release -- "<可写临时目录的绝对路径>"
 ```
 
-冒烟测试会在指定目录中创建临时 Git worktree 与独立的 `SERENA_HOME`，使用真实 Serena 与语言服务器验证管理后台独立重启、`stdio` 访问、同一会话并发领用只返回一次指引、会话命名空间隔离、排队调用取消、Web 管理接口、实例崩溃隔离、子进程树清理及自动空闲退出。
+冒烟测试会在指定目录中创建临时 Git worktree 与独立的 `SERENA_HOME`，使用真实 Serena 与语言服务器验证核心随管理后台退出、`stdio` 访问、同一会话并发领用只返回一次指引、会话命名空间隔离、排队调用取消、Web 管理接口、实例崩溃隔离、子进程树清理及自动空闲退出。
 
 也可发布依赖系统 .NET 运行时的单文件可执行程序（将 `win-x64` 替换为 `linux-x64`、`linux-arm64`、`osx-x64` 或 `osx-arm64` 可生成其他平台版本）：
 

@@ -45,18 +45,14 @@ try
 
     hostStarted = host.Start();
     using var dashboard = new HttpClient { BaseAddress = url };
-    Process StartDashboard()
+    var webStart = new ProcessStartInfo(binary)
     {
-        var webStart = new ProcessStartInfo(binary)
-        {
-            UseShellExecute = false, CreateNoWindow = true,
-            ArgumentList = { "dashboard", "--urls", url.GetLeftPart(UriPartial.Authority) }
-        };
-        webStart.Environment["Pool__WebDashboard"] = "true";
-        webStart.Environment["Pool__WebDashboardOpenOnLaunch"] = "false";
-        return Process.Start(webStart)!;
-    }
-    web = StartDashboard();
+        UseShellExecute = false, CreateNoWindow = true,
+        ArgumentList = { "dashboard", "--urls", url.GetLeftPart(UriPartial.Authority) }
+    };
+    webStart.Environment["Pool__WebDashboard"] = "true";
+    webStart.Environment["Pool__WebDashboardOpenOnLaunch"] = "false";
+    web = Process.Start(webStart)!;
     await WaitForDashboard(dashboard, ct);
     var initial = await Task.WhenAll(dashboard.GetStringAsync("/api/workers", ct), dashboard.GetStringAsync("/api/calls", ct));
     Check(JsonNode.Parse(initial[0]) is JsonArray { Count: 0 }, "dashboard status is available without a token");
@@ -145,18 +141,6 @@ try
     for (var i = 0; i < 100; i++)
         Check(!(await Acquire(client, primary, agentSession, ct)).HasInstructions, "repeat acquisitions omit the instructions field");
     Check(Text(await Call(ids[0], "marker")) == "731", "long lease retains its namespace across 100 additional leases");
-    var duringRestart = Call(ids[0], "import time\ntime.sleep(2)\nmarker");
-    await WaitUntil(async () => (await Snapshot()).Any(w => (bool)w!["running"]!));
-    web.Kill();
-    await web.WaitForExitAsync(ct);
-    web.Dispose();
-    web = null;
-    Check(Text(await duringRestart) == "731" && Text(await Call(ids[0], "marker")) == "731",
-        "dashboard exit leaves in-flight work and its lease intact");
-    web = StartDashboard();
-    await WaitForDashboard(dashboard, ct);
-    Check((await Snapshot()).Any(w => (int)w!["pid"]! == (int)main["pid"]!), "restarted dashboard sees the original worker");
-    Console.WriteLine("Passed: dashboard restarts independently and preserves worker and lease state.");
 
     var observedCall = await Call(ids[0], """
         ignored = "s.fs.read_file('dashboard-private-source')"
@@ -283,8 +267,24 @@ try
     Console.WriteLine($"Passed: forced manager exit cleaned up Serena and {tracked.Length} observed runtime processes.");
     using var offline = await dashboard.GetAsync("/api/workers", ct);
     Check(offline.StatusCode == HttpStatusCode.ServiceUnavailable && !web.HasExited, "standalone dashboard reports an unavailable core");
-    web.Kill();
-    await web.WaitForExitAsync(ct);
+
+    hostStarted = host.Start();
+    await WaitUntil(async () =>
+    {
+        using var status = await dashboard.GetAsync("/api/workers", ct);
+        return status.IsSuccessStatusCode;
+    });
+    await using (var connected = await Connect())
+    {
+        await Acquire(connected, primary, agentSession, ct);
+        using var activeWorker = Process.GetProcessById((int)(await Snapshot()).Single()!["pid"]!);
+        web.Kill();
+        await Task.WhenAll(web.WaitForExitAsync(ct), host.WaitForExitAsync(ct), activeWorker.WaitForExitAsync(ct))
+            .WaitAsync(TimeSpan.FromSeconds(10), ct);
+        Check(host.ExitCode == 0, "dashboard exit stops the core cleanly even with a connected client and active lease");
+    }
+    Console.WriteLine("Passed: dashboard exit stopped the core and its active worker.");
+
     await CheckColdStdio(binary, sandbox, primary, dashboardUrl, ct);
     await CheckSupervised(binary, sandbox, dashboard: true, ct);
     await CheckSupervised(binary, sandbox, dashboard: false, ct);

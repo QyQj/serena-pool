@@ -11,7 +11,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>serena-pool</ToolCommandName>
     <PackageId>SerenaPool</PackageId>
-    <VersionPrefix>0.6.1</VersionPrefix>
+    <VersionPrefix>0.7.0</VersionPrefix>
     <Version Condition="'$(PackageVersion)' != ''">$(PackageVersion)</Version>
     <PackageType>DotnetTool;McpServer</PackageType>
     <Authors>Ejy Chien</Authors>
@@ -26,7 +26,7 @@
     <RepositoryType>git</RepositoryType>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <DebugType>embedded</DebugType>
-    <PackageReleaseNotes>Setup lets you keep local skills or back them up and overwrite them. Use --lang to switch the CLI between English and Simplified Chinese. The companion skill reserves agy-fast for Gemini Antigravity.</PackageReleaseNotes>
+    <PackageReleaseNotes>The pool core now stops when its dashboard process exits, including under DotHerd. This interrupts active calls, stops workers, and clears leases and call history. Closing the browser tab leaves the pool running.</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

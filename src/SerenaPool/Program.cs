@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using Microsoft.AspNetCore.Connections;
@@ -135,29 +134,19 @@ static void RunCore(HostApplicationBuilder builder, PoolSettings settings, Uri a
         builder.Services.AddHostedService(sp => sp.GetRequiredService<InstancePool>());
         builder.Services.AddMcpServer().WithTools<PoolTools>();
         builder.Services.AddHostedService<LocalPipeServer>();
-        if (settings.WebDashboard) builder.Services.AddHostedService<DashboardPipeServer>();
+        if (settings.WebDashboard)
+        {
+            builder.Services.AddHostedService<DashboardPipeServer>();
+            if (!supervised)
+                builder.Services.AddHostedService(sp => new DashboardLifetime(address, mode == "--background-core",
+                    sp.GetRequiredService<IHostApplicationLifetime>(), sp.GetRequiredService<ILogger<DashboardLifetime>>()));
+        }
 
         var core = builder.Build();
         var log = core.Services.GetRequiredService<ILoggerFactory>().CreateLogger("SerenaPool.Core");
         var lifetime = core.Services.GetRequiredService<IHostApplicationLifetime>();
         lifetime.ApplicationStarted.Register(() => log.LogInformation("Core started, dashboard enabled: {Enabled}", settings.WebDashboard));
         lifetime.ApplicationStopping.Register(() => log.LogInformation("Core stopping"));
-        if (mode == "--background-core" && settings.WebDashboard)
-        {
-            lifetime.ApplicationStarted.Register(() =>
-            {
-                try
-                {
-                    using var dashboard = Process.Start(ProcessLauncher.Self("--background-dashboard",
-                        Environment.ProcessId.ToString(), "--urls", address.GetLeftPart(UriPartial.Authority)));
-                    log.LogInformation("Launched dashboard process {Pid}", dashboard?.Id);
-                }
-                catch (Win32Exception error)
-                {
-                    log.LogError(error, "{Message}", LocalText("DashboardStartFailed", address));
-                }
-            });
-        }
         if (control is null) core.Run();
         else
         {
@@ -195,7 +184,9 @@ static async Task RunDashboardAsync(Uri address, string[] hostArgs, PoolSettings
     try
     {
         await app.StartAsync();
-        if (supervised)
+        if (owner is null)
+            await DashboardLifetime.AcceptCoreAsync(address, app.Lifetime.ApplicationStopping);
+        else if (supervised)
         {
             Console.WriteLine(DotHerdControl.DashboardReady);
             using var parent = Console.OpenStandardInput();
